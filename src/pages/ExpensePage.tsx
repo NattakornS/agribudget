@@ -1,25 +1,26 @@
-import { useEffect, useState, useMemo } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import type { Crop, Expense, ExpenseFormData } from '@/types';
-import { getCrops } from '@/services/cropService';
-import { getExpenses, createExpense, deleteExpense, updateExpense } from '@/services/expenseService';
-import { useCropFilter } from '@/contexts/CropFilterContext';
-import { useYearFilter } from '@/contexts/YearFilterContext';
-import { useLanguage } from '@/contexts/LanguageContext';
+import CategoryFilter from '@/components/CategoryFilter';
+import ExpenseAddDialogNew from '@/components/ExpenseAddDialogNew';
 import FloatingActionButton from '@/components/FloatingActionButton';
+import PageNavHeader from '@/components/PageNavHeader';
 import RecordList from '@/components/RecordList';
-import EditModal from '@/components/EditModal';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useCropFilter } from '@/contexts/CropFilterContext';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { useYearFilter } from '@/contexts/YearFilterContext';
+import { createExpense, deleteExpense, getExpenses, updateExpense } from '@/services/expenseService';
+import type { Expense, ExpenseFormData } from '@/types';
+import UserAvatar from '@/components/UserAvatar';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useEffect, useMemo, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
 
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
-import { Calendar, AlertCircle } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
+import { AlertCircle, Calendar } from 'lucide-react';
+import { getUserProfiles, type UserProfile } from '@/services/profileService';
 
 const getExpenseSchema = (t: (key: string) => string) => z.object({
   crop_id: z.string().min(1, t('pleaseSelectCrop')),
@@ -34,15 +35,17 @@ const getExpenseSchema = (t: (key: string) => string) => z.object({
 
 const ExpensePage = () => {
   const { t } = useLanguage();
+  const { user } = useAuth();
   const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [crops, setCrops] = useState<Crop[]>([]);
+  const { selectedCropId, crops: contextCrops, selectedCrop } = useCropFilter();
+  const crops = contextCrops;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
-  
-  // Get filters from context
-  const { selectedCropId } = useCropFilter();
+  const [selectedCategory, setSelectedCategory] = useState(t('all'));
+  const [userProfiles, setUserProfiles] = useState<Map<string, UserProfile>>(new Map());
+
   const { selectedYear, isAllYears } = useYearFilter();
 
   const defaultValues: ExpenseFormData = {
@@ -68,15 +71,28 @@ const ExpensePage = () => {
   const watchedAmount = watch('amount');
 
 
-  // Filter expenses list based on selected crop and year
+  // Extract unique categories from expenses
+  const expenseCategories = useMemo(() => {
+    const uniqueCategories = [...new Set(expenses.map(expense => expense.categories?.name).filter(Boolean))];
+    return uniqueCategories.map((name, index) => ({
+      id: `category-${index}`,
+      name: name || t('uncategorized'),
+      color: ['green', 'blue', 'red', 'yellow', 'purple', 'orange'][index % 6]
+    }));
+  }, [expenses, t]);
+
+  // Filter expenses list based on selected crop, year, and category
   const filteredExpenses = useMemo(() => {
     return expenses.filter(expense => {
       const expenseYear = new Date(expense.expense_date).getFullYear();
       const matchesYear = isAllYears || expenseYear === selectedYear;
       const matchesCrop = !selectedCropId || expense.crop_id === selectedCropId;
-      return matchesYear && matchesCrop;
+      const matchesCategory = selectedCategory === t('all') || expense.categories?.name === selectedCategory;
+      console.log(expense.categories?.name ,selectedCategory);
+      
+      return matchesYear && matchesCrop && matchesCategory;
     });
-  }, [expenses, selectedCropId, selectedYear, isAllYears]);
+  }, [expenses, selectedCropId, selectedYear, isAllYears, selectedCategory]);
 
   // Auto-calculate total when cost or amount changes, unless manually overridden
   useEffect(() => {
@@ -99,9 +115,11 @@ const ExpensePage = () => {
     const fetchData = async () => {
       try {
         setLoading(true);
-        const [expensesData, cropsData] = await Promise.all([getExpenses(), getCrops()]);
+        const expensesData = await getExpenses();
         setExpenses(expensesData as unknown as Expense[]);
-        setCrops(cropsData);
+        const uniqueUserIds = [...new Set((expensesData as any[]).map((e) => e.user_id).filter(Boolean))];
+        const profiles = await getUserProfiles(uniqueUserIds).catch(() => []);
+        setUserProfiles(new Map(profiles.map((p) => [p.id, p])));
         setError(null);
       } catch (err: any) {
         setError(err.message);
@@ -152,6 +170,8 @@ const ExpensePage = () => {
 
   const handleOpenModal = (expense?: Expense) => {
     if (expense) {
+      // Only the record owner can edit; other users' records are skipped
+      if (expense.user_id && user?.id && expense.user_id !== user.id) return;
       console.log(expense);
       
       setSelectedExpense(expense);
@@ -167,7 +187,10 @@ const ExpensePage = () => {
     } else {
       setSelectedExpense(null);
       setIsManualTotal(false);
-      reset(defaultValues);
+      reset({
+        ...defaultValues,
+        crop_id: selectedCropId || ""
+      });
     }
     setIsModalOpen(true);
   };
@@ -180,10 +203,24 @@ const ExpensePage = () => {
   //   }
   // };
 
-  const renderExpenseItem = (expense: Expense) => (
+  const renderExpenseItem = (expense: Expense) => {
+    const profile = expense.profiles ?? userProfiles.get(expense.user_id);
+    const isOwn = user?.id === expense.user_id;
+    const displayName =
+      profile?.display_name ||
+      (isOwn ? user?.user_metadata?.full_name || user?.email : null);
+    const avatarUrl =
+      profile?.avatar_url ||
+      (isOwn ? user?.user_metadata?.avatar_url : null);
+    return (
     <div className="flex justify-between items-start">
       <div className="flex-1">
         <div className="flex items-center gap-2 mb-2">
+          <UserAvatar
+            displayName={displayName}
+            avatarUrl={avatarUrl}
+            size="sm"
+          />
           <h3 className="font-semibold text-foreground">
             {expense.categories?.name || t('uncategorized')}
           </h3>
@@ -206,6 +243,7 @@ const ExpensePage = () => {
       </div>
     </div>
   );
+  };
 
   if (loading) {
     return (
@@ -236,13 +274,12 @@ const ExpensePage = () => {
 
   return (
     <div className="space-y-6 pb-20">
-      {/* Header */}
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold tracking-tight">{t('expenses')}</h1>
-        <p className="text-muted-foreground">
-          {t('trackAndManageExpenses')}
-        </p>
-      </div>
+      {/* Page Header with Cover Image */}
+      <PageNavHeader
+        title={t('expenses')}
+        description={t('trackAndManageExpenses')}
+        coverImage={selectedCrop?.crop_type?.image}
+      />
 
       {/* Error Alert */}
       {error && (
@@ -251,6 +288,15 @@ const ExpensePage = () => {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
+
+      {/* Category Filter */}
+      <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-sm">
+        <CategoryFilter
+          categories={expenseCategories}
+          selectedCategory={selectedCategory}
+          onCategoryChange={setSelectedCategory}
+        />
+      </div>
 
       {/* Summary Card */}
       <Card>
@@ -284,7 +330,7 @@ const ExpensePage = () => {
 
       <FloatingActionButton onClick={() => handleOpenModal()} />
 
-      <EditModal
+      <ExpenseAddDialogNew
         isOpen={isModalOpen}
         onClose={() => {
           setIsModalOpen(false);
@@ -302,137 +348,15 @@ const ExpensePage = () => {
           void handleDeleteExpense();
         } : () => {}}
         title={selectedExpense ? t('editExpense') : t('addExpense')}
-      >
-        <div className="space-y-4">
-          <div>
-            <label className="text-sm font-medium">{t('selectCrop')} *</label>
-            <Select value={watch('crop_id')} onValueChange={(value) => setValue('crop_id', value)}>
-              <SelectTrigger>
-                <SelectValue placeholder={t('selectCrop')} />
-              </SelectTrigger>
-              <SelectContent>
-                {crops.map((crop) => (
-                  <SelectItem key={crop.id} value={crop.id}>
-                    {crop.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {errors.crop_id && (
-              <p className="text-sm text-destructive mt-1">{errors.crop_id.message}</p>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="text-sm font-medium">{t('cost')} *</label>
-              <Input
-                type="number"
-                step="0.01"
-                placeholder={t('enterUnitCost')}
-                {...register('cost', { valueAsNumber: true })}
-              />
-              {errors.cost && (
-                <p className="text-sm text-destructive mt-1">{errors.cost.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="text-sm font-medium">{t('amount')} *</label>
-              <Input
-                type="number"
-                step="0.01"
-                placeholder={t('enterAmount')}
-                {...register('amount', { valueAsNumber: true })}
-              />
-              {errors.amount && (
-                <p className="text-sm text-destructive mt-1">{errors.amount.message}</p>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <label className="text-sm font-medium">{t('unitOptional')}</label>
-            <Input
-              type="text"
-              placeholder={t('enterUnit')}
-              {...register('unit')}
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-sm font-medium">{t('total')} *</label>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground">
-                  {!isManualTotal && watchedCost && watchedAmount 
-                    ? `${t('auto')}: ${watchedCost} × ${watchedAmount} = ${(watchedCost * watchedAmount).toFixed(2)}`
-                    : t('manualEntry')}
-                </span>
-                {isManualTotal && watchedCost && watchedAmount && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsManualTotal(false);
-                      setValue('total', watchedCost * watchedAmount);
-                    }}
-                    className="text-xs text-primary hover:underline"
-                  >
-                    {t('resetToAuto')}
-                  </button>
-                )}
-              </div>
-            </div>
-            <Input
-              type="number"
-              step="0.01"
-              placeholder={t('enterTotal')}
-              {...register('total', { 
-                valueAsNumber: true,
-                onChange: () => setIsManualTotal(true)
-              })}
-            />
-            {errors.total && (
-              <p className="text-sm text-destructive mt-1">{errors.total.message}</p>
-            )}
-          </div>
-
-          <div>
-            <label className="text-sm font-medium">{t('date')} *</label>
-            <Input
-              type="date"
-              {...register('expense_date')}
-            />
-            {errors.expense_date && (
-              <p className="text-sm text-destructive mt-1">{errors.expense_date.message}</p>
-            )}
-          </div>
-
-          <div>
-            <label className="text-sm font-medium">{t('category')} *</label>
-            <Input
-              type="text"
-              placeholder={t('enterCategory')}
-              {...register('category_name')}
-            />
-            {errors.category_name && (
-              <p className="text-sm text-destructive mt-1">{errors.category_name.message}</p>
-            )}
-          </div>
-
-          <div>
-            <label className="text-sm font-medium">{t('detailsOptional')}</label>
-            <Textarea
-              placeholder={t('addDetails')}
-              {...register('detail')}
-              rows={3}
-            />
-            {errors.detail && (
-              <p className="text-sm text-destructive mt-1">{errors.detail.message}</p>
-            )}
-          </div>
-        </div>
-      </EditModal>
+        crops={crops}
+        register={register}
+        watch={watch}
+        setValue={setValue}
+        errors={errors}
+        isManualTotal={isManualTotal}
+        setIsManualTotal={setIsManualTotal}
+        showDelete={!!selectedExpense}
+      />
     </div>
   );
 };

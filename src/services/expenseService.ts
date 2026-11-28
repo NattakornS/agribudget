@@ -1,37 +1,74 @@
 import { supabase } from '@/lib/supabaseClient';
 import type { ExpenseFormData } from '@/types';
 import { findOrCreateCategory } from './categoryService';
+import { getAcceptedSharedCropIds, getOwnedSharedCropIds } from './cropShareService';
 
 const TABLE_NAME = 'expenses';
 
+const EXPENSE_SELECT = `
+  id,
+  user_id,
+  created_at,
+  expense_date,
+  amount,
+  total,
+  unit,
+  cost,
+  detail,
+  crop_id,
+  crops ( name ),
+  category_id,
+  categories ( name ),
+  profiles (id, display_name,avatar_url)
+`;
+
+let inFlightGetExpenses: Promise<any> | null = null;
+
 export const getExpenses = async () => {
-  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-  if (sessionError || !sessionData.session) {
-    throw new Error('User not authenticated');
-  }
-  const userId = sessionData.session.user.id;
+  if (inFlightGetExpenses) return inFlightGetExpenses;
 
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .select(`
-      id,
-      created_at,
-      expense_date,
-      amount,
-      total,
-      unit,
-      cost,
-      detail,
-      crop_id,
-      crops ( name ),
-      category_id,
-      categories ( name )
-    `)
-    .eq('user_id', userId)
-    .order('expense_date', { ascending: false });
+  inFlightGetExpenses = (async () => {
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !sessionData.session) {
+      throw new Error('User not authenticated');
+    }
+    const userId = sessionData.session.user.id;
 
-  if (error) throw error;
-  return data;
+    const [ownResult, sharedWithMeIds, mySharedIds] = await Promise.all([
+      supabase
+        .from(TABLE_NAME)
+        .select(EXPENSE_SELECT)
+        .eq('user_id', userId)
+        .order('expense_date', { ascending: false }),
+      getAcceptedSharedCropIds().catch(() => []),
+      getOwnedSharedCropIds().catch(() => []),
+    ]);
+
+    if (ownResult.error) throw ownResult.error;
+
+    const allSharedCropIds = [...new Set([...sharedWithMeIds, ...mySharedIds])];
+
+    if (allSharedCropIds.length === 0) return ownResult.data ?? [];
+
+    const { data: crossData, error: crossError } = await supabase
+      .from(TABLE_NAME)
+      .select(EXPENSE_SELECT)
+      .in('crop_id', allSharedCropIds)
+      .order('expense_date', { ascending: false });
+
+    if (crossError) throw crossError;
+
+    const seen = new Set<string>();
+    return [...(ownResult.data ?? []), ...(crossData ?? [])].filter((e) => {
+      if (seen.has(e.id)) return false;
+      seen.add(e.id);
+      return true;
+    });
+  })().finally(() => {
+    inFlightGetExpenses = null;
+  });
+
+  return inFlightGetExpenses;
 };
 
 export const createExpense = async (formData: ExpenseFormData) => {

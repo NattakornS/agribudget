@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { convertFromSqm, convertToSqm, formatArea, getDuration } from "@/lib/utils";
 import {
   createCrop,
   deleteCrop,
@@ -21,15 +22,16 @@ import {
   Edit,
   Hash,
   MapPin,
+  Plus,
   Ruler,
+  Share2,
   Sprout,
-  Trash2,
-  Plus
+  Trash2
 } from "lucide-react";
+import CropSharingPanel from "@/components/CropSharingPanel";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-
 const cropSchema = z.object({
   name: z.string().min(1, "Name is required"),
   location: z.string().optional().nullable(),
@@ -58,12 +60,13 @@ const CropSettings = ({
   autoOpenModal = false,
   onModalClose,
 }: CropSettingsProps) => {
-  const { t } = useLanguage();
+  const { t,language } = useLanguage();
   const [crops, setCrops] = useState<Crop[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedCrop, setSelectedCrop] = useState<Crop | null>(null);
+  const [sharingCrop, setSharingCrop] = useState<Crop | null>(null);
   const [selectedMapLocation, setSelectedMapLocation] = useState<{
     lat: number;
     lng: number;
@@ -90,6 +93,8 @@ const CropSettings = ({
     resolver: zodResolver(cropSchema),
     defaultValues,
   });
+
+  // const watchedArea = watch("area");
 
   useEffect(() => {
     const fetchCrops = async () => {
@@ -122,12 +127,15 @@ const CropSettings = ({
     }
   };
 
+  const ownedCrops = crops.filter((c) => !c._shared);
+  const sharedCrops = crops.filter((c) => c._shared);
+
   const handleAddCrop = async (data: CropFormData) => {
     try {
       // Clean up empty string values from optional number fields
       const cleanedData = {
         ...data,
-        area: data.area || null,
+        area: data.area ? convertToSqm(Number(data.area), language) : null,
         amount: data.amount || null,
         started_date: data.started_date || null,
       };
@@ -147,7 +155,7 @@ const CropSettings = ({
       // Clean up empty string values from optional number fields
       const cleanedData = {
         ...data,
-        area: data.area || null,
+        area: data.area ? convertToSqm(Number(data.area), language) : null,
         amount: data.amount || null,
         started_date: data.started_date || null,
       };
@@ -188,7 +196,7 @@ const CropSettings = ({
       setValue("location", crop.location || "");
       setValue("latitude", crop.latitude);
       setValue("longitude", crop.longitude);
-      setValue("area", crop.area);
+      setValue("area", crop.area ? convertFromSqm(crop.area, language) : null);
       setValue("amount", crop.amount);
       setValue(
         "started_date",
@@ -232,7 +240,7 @@ const CropSettings = ({
 
   return (
     <>
-      <div className="space-y-6">
+      <div className=" grid gap-6 md:grid-cols-2">
         {/* Error Alert */}
         {error && (
           <Alert variant="destructive">
@@ -250,7 +258,7 @@ const CropSettings = ({
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
-            <CropMap crops={crops} height={300} />
+            <CropMap crops={crops} height={400} />
           </CardContent>
         </Card>
 
@@ -271,8 +279,8 @@ const CropSettings = ({
               </Button>
             </div>
           </CardHeader>
-          <CardContent>
-            {crops.length === 0 ? (
+          <CardContent className="max-h-96 overflow-y-auto">
+            {ownedCrops.length === 0 && sharedCrops.length === 0 ? (
               <div className="text-center py-8">
                 <Sprout className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
                 <p className="text-muted-foreground">{t("noCropsAdded")}</p>
@@ -282,7 +290,7 @@ const CropSettings = ({
               </div>
             ) : (
               <div className="grid gap-4">
-                {crops.map((crop) => (
+                {ownedCrops.map((crop) => (
                   <Card key={crop.id} className="border-l-4 border-l-green-500">
                     <CardContent className="p-4">
                       <div className="flex justify-between items-start">
@@ -307,7 +315,7 @@ const CropSettings = ({
                             {crop.area && (
                               <div className="flex items-center gap-1">
                                 <Ruler className="h-3 w-3" />
-                                {crop.area} m²
+                                {formatArea(crop.area, language)}
                               </div>
                             )}
                             {crop.amount && (
@@ -317,52 +325,22 @@ const CropSettings = ({
                               </div>
                             )}
                             {crop.started_date && (
-                              <div className="flex items-center gap-1">
+                              <div className="flex gap-1">
                                 <Calendar className="h-3 w-3" />
-                                {(() => {
-                                  const start = new Date(
-                                    crop.started_date as string
-                                  );
-                                  if (isNaN(start.getTime()))
-                                    return t("invalidDate");
-                                  const now = new Date();
-                                  let years =
-                                    now.getFullYear() - start.getFullYear();
-                                  let months =
-                                    now.getMonth() - start.getMonth();
-                                  let days = now.getDate() - start.getDate();
-
-                                  if (days < 0) {
-                                    months -= 1;
-                                    const prevMonth = new Date(
-                                      now.getFullYear(),
-                                      now.getMonth(),
-                                      0
-                                    );
-                                    days += prevMonth.getDate();
-                                  }
-                                  if (months < 0) {
-                                    years -= 1;
-                                    months += 12;
-                                  }
-
-                                  const ageParts: string[] = [];
-                                  if (years > 0)
-                                    ageParts.push(`${years}${t("years")}`);
-                                  if (months > 0)
-                                    ageParts.push(`${months}${t("months")}`);
-                                  if (years === 0 && months === 0)
-                                    ageParts.push(`${days}${t("days")}`);
-
-                                  return `${start.toLocaleDateString()} (${ageParts.join(
-                                    " "
-                                  )})`;
-                                })()}
+                                {new Date(crop.started_date).toLocaleDateString()} ({getDuration(crop.started_date,"",language)})
                               </div>
                             )}
                           </div>
                         </div>
                         <div className="flex gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setSharingCrop(crop)}
+                            title="Share crop"
+                          >
+                            <Share2 className="h-4 w-4" />
+                          </Button>
                           <Button
                             variant="outline"
                             size="sm"
@@ -391,11 +369,72 @@ const CropSettings = ({
                     </CardContent>
                   </Card>
                 ))}
+
+                {/* Shared crops — read-only */}
+                {sharedCrops.length > 0 && (
+                  <>
+                    <div className="flex items-center gap-2 pt-2">
+                      <Share2 className="h-4 w-4 text-muted-foreground" />
+                      <span className="text-sm font-medium text-muted-foreground">Shared with me</span>
+                    </div>
+                    {sharedCrops.map((crop) => (
+                      <Card key={crop.id} className="border-l-4 border-l-blue-400 opacity-90">
+                        <CardContent className="p-4">
+                          <div className="flex justify-between items-start">
+                            <div className="flex-1">
+                              <h3 className="font-semibold text-lg mb-2">{crop.name}</h3>
+                              <div className="grid grid-cols-1 md:grid-cols-4 gap-2 text-sm text-muted-foreground">
+                                {crop.location && (
+                                  <div className="flex items-center gap-1">
+                                    <MapPin className="h-3 w-3" />
+                                    {crop.location}
+                                  </div>
+                                )}
+                                {crop.area && (
+                                  <div className="flex items-center gap-1">
+                                    <Ruler className="h-3 w-3" />
+                                    {formatArea(crop.area, language)}
+                                  </div>
+                                )}
+                                {crop.amount && (
+                                  <div className="flex items-center gap-1">
+                                    <Hash className="h-3 w-3" />
+                                    {crop.amount} {t("units")}
+                                  </div>
+                                )}
+                                {crop.started_date && (
+                                  <div className="flex gap-1">
+                                    <Calendar className="h-3 w-3" />
+                                    {new Date(crop.started_date).toLocaleDateString()} ({getDuration(crop.started_date, "", language)})
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </>
+                )}
               </div>
             )}
           </CardContent>
         </Card>
       </div>
+
+      {/* Sharing Modal */}
+      <EditModal
+        isOpen={!!sharingCrop}
+        onClose={() => setSharingCrop(null)}
+        onSave={() => setSharingCrop(null)}
+        onDelete={() => {}}
+        showDelete={false}
+        title={`Share: ${sharingCrop?.name ?? ''}`}
+      >
+        {sharingCrop && (
+          <CropSharingPanel cropId={sharingCrop.id} cropName={sharingCrop.name} />
+        )}
+      </EditModal>
 
       {/* <FloatingActionButton onClick={() => handleOpenModal()} /> */}
 
@@ -464,9 +503,14 @@ const CropSettings = ({
                 id="area"
                 type="number"
                 step="0.01"
-                placeholder="1000"
+                placeholder={language === 'th' ? "0.63" : "0.1"}
                 {...register("area")}
               />
+              {/* {watchedArea && !isNaN(Number(watchedArea)) && Number(watchedArea) > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {Number(watchedArea).toFixed(2)} {language === 'th' ? 'ไร่' : 'hectares'}
+                </p>
+              )} */}
               {errors.area && (
                 <p className="text-sm text-destructive">
                   {errors.area.message}

@@ -49,6 +49,7 @@ import {
 import { useCropFilter } from "@/contexts/CropFilterContext";
 import { getDuration } from "@/lib/utils";
 import { useLanguage } from "@/contexts/LanguageContext";
+import PageNavHeader from "@/components/PageNavHeader";
 
 const planSchema = z.object({
   crop_id: z.string().min(1, "Please select a crop"),
@@ -62,7 +63,7 @@ const planSchema = z.object({
 });
 
 const FertilizerPlannerPage = () => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [plans, setPlans] = useState<FertilizerPlan[]>([]);
   const [crops, setCrops] = useState<Crop[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -73,8 +74,8 @@ const FertilizerPlannerPage = () => {
   const [selectedExpenseIds, setSelectedExpenseIds] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<"list" | "kanban">("list");
 
-  const { selectedCropId } = useCropFilter();
-  const { selectedYear, isAllYears } = useYearFilter();
+  const { selectedCropId,selectedCrop } = useCropFilter();
+  const { selectedYear, isAllYears, refreshYears } = useYearFilter();
 
   const defaultValues = {
     plan_date: new Date().toISOString().split("T")[0],
@@ -159,7 +160,7 @@ const FertilizerPlannerPage = () => {
         linked_expense_ids: selectedExpenseIds,
       };
       await updateFertilizerPlan(selectedPlan.id, formDataWithExpenses);
-      await refreshPlans();
+      await Promise.all([refreshPlans(), refreshYears()]);
       setIsModalOpen(false);
       setSelectedPlan(null);
       setSelectedExpenseIds([]);
@@ -176,7 +177,7 @@ const FertilizerPlannerPage = () => {
         linked_expense_ids: selectedExpenseIds,
       };
       await createFertilizerPlan(formDataWithExpenses);
-      await refreshPlans();
+      await Promise.all([refreshPlans(), refreshYears()]);
       setIsModalOpen(false);
       setSelectedExpenseIds([]);
       reset(defaultValues);
@@ -192,7 +193,7 @@ const FertilizerPlannerPage = () => {
     ) {
       try {
         await deleteFertilizerPlan(selectedPlan.id);
-        await refreshPlans();
+        await Promise.all([refreshPlans(), refreshYears()]);
         setIsModalOpen(false);
         setSelectedPlan(null);
         setSelectedExpenseIds([]);
@@ -257,7 +258,10 @@ const FertilizerPlannerPage = () => {
         return "bg-gray-500";
     }
   };
-
+  const getCropStartDate = (cropId: string) => {
+    const crop = crops.find((el) => el.id === cropId);
+    return crop?.started_date || new Date().toDateString();
+  };
   const renderPlanItem = (plan: FertilizerPlan) => {
     return (
       <div className="flex justify-between items-start">
@@ -277,7 +281,12 @@ const FertilizerPlannerPage = () => {
           <div className="flex items-center gap-1 text-sm text-muted-foreground mb-1">
             <Calendar className="h-3 w-3" />
             {new Date(plan.plan_date).toLocaleDateString()} (
-            {getDuration(plan.plan_date)})
+            {getDuration(
+              getCropStartDate(plan.crop_id),
+              plan.plan_date,
+              language
+            )}
+            )
           </div>
           {plan.stage && (
             <p className="text-sm text-muted-foreground mb-1">
@@ -383,16 +392,15 @@ const FertilizerPlannerPage = () => {
   return (
     <div className="space-y-6 pb-20">
       {/* Header */}
-      <div className="flex items-center justify-between mb-4">
-        <div className="space-y-2">
-          <h1 className="text-3xl font-bold tracking-tight">
-            {t("fertilizerPlanner.title")}
-          </h1>
-          <p className="text-muted-foreground">
-            {t("fertilizerPlanner.description")}
-          </p>
+      <div className="relative h-full w-full">
+        <PageNavHeader
+          title={t("income")}
+          description={t("trackAndManageIncome")}
+          coverImage={selectedCrop?.crop_type?.image}
+        />
+        <div className="absolute inset-y-2 right-2">
+          <ViewToggle view={viewMode} onViewChange={setViewMode} />
         </div>
-        <ViewToggle view={viewMode} onViewChange={setViewMode} />
       </div>
 
       {/* Error Alert */}
@@ -458,6 +466,7 @@ const FertilizerPlannerPage = () => {
           />
         ) : (
           <KanbanBoard
+            crops={crops}
             plans={filteredPlans}
             onStatusUpdate={(updatedPlan) => {
               setPlans((prevPlans) =>
@@ -466,6 +475,7 @@ const FertilizerPlannerPage = () => {
                 )
               );
             }}
+            onClick={handleOpenModal}
           />
         )}
         <FloatingActionButton onClick={() => handleOpenModal()} />

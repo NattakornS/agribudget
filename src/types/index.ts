@@ -10,8 +10,14 @@ export interface Crop {
   area?: number | null;
   amount?: number | null;
   started_date?: string | null;
+  crop_type?: CropType | null;
+  _shared?: boolean; // transient flag: true when this crop is shared with the current user (not stored in DB)
 }
-
+export interface CropType {
+  name?: string | null;
+  description?: string | null;
+  image?: string | null;
+}
 export type CropFormData = Omit<Crop, 'id' | 'created_at' | 'updated_at' | 'user_id'>;
 
 export interface Category {
@@ -38,6 +44,7 @@ export interface Expense {
   // The following fields are for display purposes after joining tables
   crops?: { name: string };
   categories?: { name: string };
+  profiles?: { id?: string; display_name: string | null; avatar_url: string | null } | null;
 }
 
 export type ExpenseFormData = {
@@ -70,6 +77,7 @@ export interface Income {
   // For display
   crops?: { name: string };
   categories?: { name: string };
+  profiles?: { display_name: string | null; avatar_url: string | null } | null;
   // This will hold the linked expenses after we fetch them
   expenses?: Expense[];
 }
@@ -118,3 +126,17 @@ export type FertilizerPlanFormData = {
   amount_kg?: number;
   linked_expense_ids: string[];
 };
+
+export type CropShareStatus = 'pending' | 'accepted' | 'rejected';
+
+export interface CropShare {
+  id: string;
+  crop_id: string;
+  owner_user_id: string;
+  invitee_email: string;
+  invitee_user_id: string | null;
+  status: CropShareStatus;
+  created_at: string;
+  updated_at: string;
+  crops?: { id: string; name: string; crop_type?: CropType | null };
+}

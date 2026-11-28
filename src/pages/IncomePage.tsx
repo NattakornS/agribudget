@@ -1,22 +1,11 @@
-import { useEffect, useState, useMemo } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import type { Crop, Expense, Income, IncomeFormData } from "@/types";
-import { getCrops } from "@/services/cropService";
-import { getExpenses } from "@/services/expenseService";
-import {
-  getIncome,
-  createIncome,
-  updateIncome,
-  deleteIncome,
-} from "@/services/incomeService";
-import { useCropFilter } from "@/contexts/CropFilterContext";
-import { useYearFilter } from "@/contexts/YearFilterContext";
-import FloatingActionButton from "@/components/FloatingActionButton";
-import RecordList from "@/components/RecordList";
+import CategoryFilter from "@/components/CategoryFilter";
 import EditModal from "@/components/EditModal";
+import FloatingActionButton from "@/components/FloatingActionButton";
 import LinkedExpenseSelector from "@/components/LinkedExpenseSelector";
+import PageNavHeader from "@/components/PageNavHeader";
+import RecordList from "@/components/RecordList";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
@@ -26,39 +15,55 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Badge } from "@/components/ui/badge";
-import { Calendar, TrendingUp, AlertCircle } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { useCropFilter } from "@/contexts/CropFilterContext";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useAuth } from "@/contexts/AuthContext";
+import { useYearFilter } from "@/contexts/YearFilterContext";
+import { getExpenses } from "@/services/expenseService";
+import {
+  createIncome,
+  deleteIncome,
+  getIncome,
+  updateIncome,
+} from "@/services/incomeService";
+import type { Expense, Income, IncomeFormData } from "@/types";
+import UserAvatar from "@/components/UserAvatar";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { AlertCircle, Calendar, TrendingUp } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
 
-const incomeSchema = z.object({
-  crop_id: z.string().min(1, "Please select a crop"),
-  price: z.number().positive("Price must be a positive number"),
-  unit: z.string().optional(),
-  amount: z.number().positive("Amount must be a positive number"),
-  sub_total: z.number(), //.positive('Sub-total must be a positive number'),
-  total: z.number(), //.positive('Total must be a positive number').optional(),
-  income_date: z.string().min(1, "Date is required"),
-  category_name: z.string().min(1, "Category is required"),
-  detail: z.string().optional(),
-  linked_expense_ids: z.array(z.string()),
-});
+// schema will be created inside component to allow translated error messages
 
 const IncomePage = () => {
   const { t } = useLanguage();
+  const { user } = useAuth();
+  const incomeSchema = z.object({
+    crop_id: z.string().min(1, t("pleaseSelectCrop")),
+    price: z.number().positive(t("priceMustBePositive")),
+    unit: z.string().optional(),
+    amount: z.number().positive(t("amountMustBePositive")),
+    sub_total: z.number(),
+    total: z.number(),
+    income_date: z.string().min(1, t("dateRequired")),
+    category_name: z.string().min(1, t("categoryRequired")),
+    detail: z.string().optional(),
+    linked_expense_ids: z.array(z.string()),
+  });
   const [incomeList, setIncomeList] = useState<Income[]>([]);
-  const [crops, setCrops] = useState<Crop[]>([]);
+  const { selectedCropId, crops: contextCrops, selectedCrop } = useCropFilter();
+  const crops = contextCrops;
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedIncome, setSelectedIncome] = useState<Income | null>(null);
   const [selectedExpenseIds, setSelectedExpenseIds] = useState<string[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState(t('all'));
 
-  // Get filters from context
-  const { selectedCropId } = useCropFilter();
   const { selectedYear, isAllYears } = useYearFilter();
 
   const defaultValues: IncomeFormData = {
@@ -101,15 +106,26 @@ const IncomePage = () => {
   // Calculate net total (sub_total - selected expenses total)
   const total = watchedSubTotal - selectedExpensesTotal;
 
-  // Filter income list based on selected crop and year
+  // Extract unique categories from income
+  const incomeCategories = useMemo(() => {
+    const uniqueCategories = [...new Set(incomeList.map(income => income.categories?.name).filter(Boolean))];
+    return uniqueCategories.map((name, index) => ({
+      id: `category-${index}`,
+      name: name || t('uncategorized'),
+      color: ['green', 'blue', 'red', 'yellow', 'purple', 'orange'][index % 6]
+    }));
+  }, [incomeList, t]);
+
+  // Filter income list based on selected crop, year, and category
   const filteredIncomeList = useMemo(() => {
     return incomeList.filter((income) => {
       const incomeYear = new Date(income.income_date).getFullYear();
       const matchesYear = isAllYears || incomeYear === selectedYear;
       const matchesCrop = !selectedCropId || income.crop_id === selectedCropId;
-      return matchesYear && matchesCrop;
+      const matchesCategory = selectedCategory === t('all') || income.categories?.name === selectedCategory;
+      return matchesYear && matchesCrop && matchesCategory;
     });
-  }, [incomeList, selectedCropId, selectedYear, isAllYears]);
+  }, [incomeList, selectedCropId, selectedYear, isAllYears, selectedCategory]);
 
   // Auto-calculate sub_total when price or amount changes, unless manually overridden
   useEffect(() => {
@@ -141,13 +157,8 @@ const IncomePage = () => {
     const fetchData = async () => {
       try {
         setLoading(true);
-        const [incomeData, cropsData, expensesData] = await Promise.all([
-          getIncome(),
-          getCrops(),
-          getExpenses(),
-        ]);
+        const [incomeData, expensesData] = await Promise.all([getIncome(), getExpenses()]);
         setIncomeList(incomeData as unknown as Income[]);
-        setCrops(cropsData);
         setExpenses(expensesData as unknown as Expense[]);
         setError(null);
       } catch (err: any) {
@@ -212,6 +223,8 @@ const IncomePage = () => {
 
   const handleOpenModal = (income?: Income) => {
     if (income) {
+      // Only the record owner can edit; other users' records are skipped
+      if (income.user_id && user?.id && income.user_id !== user.id) return;
       console.log(income);
 
       setSelectedIncome(income);
@@ -232,7 +245,10 @@ const IncomePage = () => {
       setSelectedIncome(null);
       setSelectedExpenseIds([]);
       setIsManualSubTotal(false);
-      reset(defaultValues);
+      reset({
+        ...defaultValues,
+        crop_id: selectedCropId || ""
+      });
     }
     setIsModalOpen(true);
   };
@@ -249,12 +265,23 @@ const IncomePage = () => {
 
   const renderIncomeItem = (income: Income) => {
     const linkedExpenses = getLinkedExpenses(income);
+    const isOwn = user?.id === income.user_id;
+    const displayName =
+      income.profiles?.display_name ||
+      (isOwn ? user?.user_metadata?.full_name || user?.email : null);
+    const avatarUrl =
+      income.profiles?.avatar_url ||
+      (isOwn ? user?.user_metadata?.avatar_url : null);
     // const netIncome = calculateNetIncome(income);
-
     return (
       <div className="flex justify-between items-start">
         <div className="flex-1">
           <div className="flex items-center gap-2 mb-2">
+            <UserAvatar
+              displayName={displayName}
+              avatarUrl={avatarUrl}
+              size="sm"
+            />
             <h3 className="font-semibold text-foreground">
               {income.categories?.name || "Uncategorized"}
             </h3>
@@ -271,7 +298,7 @@ const IncomePage = () => {
           )}
           {linkedExpenses.length > 0 && (
             <div className="text-xs text-muted-foreground">
-              Linked to {linkedExpenses.length} expense(s) ฿
+              {t('linkedTo')} {linkedExpenses.length} {t('items')} ฿
               {linkedExpenses
                 .reduce((sum, exp) => sum + exp.amount, 0)
                 .toLocaleString("en-US")}
@@ -321,13 +348,12 @@ const IncomePage = () => {
 
   return (
     <div className="space-y-6 pb-20">
-      {/* Header */}
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold tracking-tight">{t('income')}</h1>
-        <p className="text-muted-foreground">
-          {t('trackAndManageIncome')}
-        </p>
-      </div>
+      {/* Page Header with Cover Image */}
+      <PageNavHeader
+        title={t('income')}
+        description={t('trackAndManageIncome')}
+        coverImage={selectedCrop?.crop_type?.image}
+      />
 
       {/* Error Alert */}
       {error && (
@@ -336,6 +362,15 @@ const IncomePage = () => {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
+
+      {/* Category Filter */}
+      <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-sm">
+        <CategoryFilter
+          categories={incomeCategories}
+          selectedCategory={selectedCategory}
+          onCategoryChange={setSelectedCategory}
+        />
+      </div>
 
       {/* Summary Card */}
       <Card>
@@ -398,6 +433,7 @@ const IncomePage = () => {
               }
             : () => {}
         }
+        showDelete={!!selectedIncome}
         title={selectedIncome ? t('editIncome') : t('addIncome')}
       >
         <div className="space-y-4">
@@ -408,7 +444,7 @@ const IncomePage = () => {
               onValueChange={(value) => setValue("crop_id", value)}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Select a crop" />
+                <SelectValue placeholder={t("selectCrop")} />
               </SelectTrigger>
               <SelectContent>
                 {crops.map((crop) => (
@@ -427,11 +463,11 @@ const IncomePage = () => {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-sm font-medium">Price *</label>
+              <label className="text-sm font-medium">{t('priceUnit')} *</label>
               <Input
                 type="number"
                 step="0.01"
-                placeholder="Enter price"
+                placeholder={t("enterPrice")}
                 {...register("price", { valueAsNumber: true })}
               />
               {errors.price && (
@@ -442,11 +478,11 @@ const IncomePage = () => {
             </div>
 
             <div>
-              <label className="text-sm font-medium">Amount *</label>
+              <label className="text-sm font-medium">{t('amount')} *</label>
               <Input
                 type="number"
                 step="0.01"
-                placeholder="Enter amount"
+                placeholder={t("enterAmount")}
                 {...register("amount", { valueAsNumber: true })}
               />
               {errors.amount && (
@@ -458,24 +494,24 @@ const IncomePage = () => {
           </div>
 
           <div>
-            <label className="text-sm font-medium">Unit (Optional)</label>
+            <label className="text-sm font-medium">{t('unitOptional')}</label>
             <Input
               type="text"
-              placeholder="Enter unit (e.g., kg, tons, bags)"
+              placeholder={t("enterUnit")}
               {...register("unit")}
             />
           </div>
 
           <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-sm font-medium">Sub-total *</label>
+              <div className="flex items-center justify-between mb-1">
+              <label className="text-sm font-medium">{t("subTotal")} *</label>
               <div className="flex items-center gap-2">
                 <span className="text-xs text-muted-foreground">
                   {!isManualSubTotal && watchedPrice && watchedAmount
-                    ? `Auto: ${watchedPrice} × ${watchedAmount} = ${(
+                    ? `${t("auto")} : ${watchedPrice} × ${watchedAmount} = ${(
                         watchedPrice * watchedAmount
                       ).toLocaleString("en-US")}`
-                    : "Manual entry"}
+                    : t("manualEntry")}
                 </span>
                 {isManualSubTotal && watchedPrice && watchedAmount && (
                   <button
@@ -486,7 +522,7 @@ const IncomePage = () => {
                     }}
                     className="text-xs text-primary hover:underline"
                   >
-                    Reset to Auto
+                    {t("resetToAuto")}
                   </button>
                 )}
               </div>
@@ -494,7 +530,7 @@ const IncomePage = () => {
             <Input
               type="number"
               step="0.01"
-              placeholder="Enter sub-total amount"
+              placeholder={t("enterTotal")}
               {...register("sub_total", {
                 valueAsNumber: true,
                 onChange: () => setIsManualSubTotal(true),
@@ -512,21 +548,21 @@ const IncomePage = () => {
             <div className="bg-muted/50 p-3 rounded-lg">
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
-                  <span>Sub-total:</span>
+                  <span>{t("subTotal")}:</span>
                   <span className="font-medium">
                     ฿{watchedSubTotal.toLocaleString("en-US")}
                   </span>
                 </div>
                 {selectedExpenseIds.length > 0 && (
                   <div className="flex justify-between text-red-600">
-                    <span>Linked expenses ({selectedExpenseIds.length}):</span>
+                    <span>{`${t("linkedExpenses")} (${selectedExpenseIds.length}):`}</span>
                     <span className="font-medium">
                       -฿{selectedExpensesTotal.toLocaleString("en-US")}
                     </span>
                   </div>
                 )}
                 <div className="flex justify-between font-semibold text-base border-t pt-2">
-                  <span>Net Total:</span>
+                  <span>{t("netTotal")}:</span>
                   <span
                     className={total >= 0 ? "text-green-600" : "text-red-600"}
                   >
@@ -538,7 +574,7 @@ const IncomePage = () => {
           )}
 
           <div>
-            <label className="text-sm font-medium">Date *</label>
+            <label className="text-sm font-medium">{t("date")} *</label>
             <Input type="date" {...register("income_date")} />
             {errors.income_date && (
               <p className="text-sm text-destructive mt-1">
@@ -548,10 +584,10 @@ const IncomePage = () => {
           </div>
 
           <div>
-            <label className="text-sm font-medium">Category *</label>
+            <label className="text-sm font-medium">{t("category")} *</label>
             <Input
               type="text"
-              placeholder="Enter category (e.g., Sales, Harvest, Market)"
+              placeholder={t("enterCategory")}
               {...register("category_name")}
             />
             {errors.category_name && (
@@ -562,9 +598,9 @@ const IncomePage = () => {
           </div>
 
           <div>
-            <label className="text-sm font-medium">Details (Optional)</label>
+            <label className="text-sm font-medium">{t("detailsOptional")}</label>
             <Textarea
-              placeholder="Add any additional details about this income..."
+              placeholder={t("addDetails")}
               {...register("detail")}
               rows={3}
             />
@@ -576,7 +612,7 @@ const IncomePage = () => {
             selectedExpenseIds={selectedExpenseIds}
             onSelectionChange={setSelectedExpenseIds}
             crops={crops}
-            onExpenseAdded={refreshExpenses}
+            onExpenseAdded={()=>refreshExpenses()}
           />
         </div>
       </EditModal>
