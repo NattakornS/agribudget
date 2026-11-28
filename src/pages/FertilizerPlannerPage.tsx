@@ -75,7 +75,7 @@ const FertilizerPlannerPage = () => {
   const [viewMode, setViewMode] = useState<"list" | "kanban">("list");
 
   const { selectedCropId,selectedCrop } = useCropFilter();
-  const { selectedYear, isAllYears } = useYearFilter();
+  const { selectedYear, isAllYears, refreshYears } = useYearFilter();
 
   const defaultValues = {
     plan_date: new Date().toISOString().split("T")[0],
@@ -160,7 +160,7 @@ const FertilizerPlannerPage = () => {
         linked_expense_ids: selectedExpenseIds,
       };
       await updateFertilizerPlan(selectedPlan.id, formDataWithExpenses);
-      await refreshPlans();
+      await Promise.all([refreshPlans(), refreshYears()]);
       setIsModalOpen(false);
       setSelectedPlan(null);
       setSelectedExpenseIds([]);
@@ -177,7 +177,7 @@ const FertilizerPlannerPage = () => {
         linked_expense_ids: selectedExpenseIds,
       };
       await createFertilizerPlan(formDataWithExpenses);
-      await refreshPlans();
+      await Promise.all([refreshPlans(), refreshYears()]);
       setIsModalOpen(false);
       setSelectedExpenseIds([]);
       reset(defaultValues);
@@ -193,7 +193,7 @@ const FertilizerPlannerPage = () => {
     ) {
       try {
         await deleteFertilizerPlan(selectedPlan.id);
-        await refreshPlans();
+        await Promise.all([refreshPlans(), refreshYears()]);
         setIsModalOpen(false);
         setSelectedPlan(null);
         setSelectedExpenseIds([]);
