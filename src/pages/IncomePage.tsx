@@ -265,14 +265,21 @@ const IncomePage = () => {
 
   const renderIncomeItem = (income: Income) => {
     const linkedExpenses = getLinkedExpenses(income);
+    const isOwn = user?.id === income.user_id;
+    const displayName =
+      income.profiles?.display_name ||
+      (isOwn ? user?.user_metadata?.full_name || user?.email : null);
+    const avatarUrl =
+      income.profiles?.avatar_url ||
+      (isOwn ? user?.user_metadata?.avatar_url : null);
     // const netIncome = calculateNetIncome(income);
     return (
       <div className="flex justify-between items-start">
         <div className="flex-1">
           <div className="flex items-center gap-2 mb-2">
             <UserAvatar
-              displayName={income.profiles?.display_name}
-              avatarUrl={income.profiles?.avatar_url}
+              displayName={displayName}
+              avatarUrl={avatarUrl}
               size="sm"
             />
             <h3 className="font-semibold text-foreground">

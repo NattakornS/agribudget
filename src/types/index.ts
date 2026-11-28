@@ -44,6 +44,7 @@ export interface Expense {
   // The following fields are for display purposes after joining tables
   crops?: { name: string };
   categories?: { name: string };
+  profiles?: { id?: string; display_name: string | null; avatar_url: string | null } | null;
 }
 
 export type ExpenseFormData = {

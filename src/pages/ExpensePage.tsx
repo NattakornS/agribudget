@@ -204,14 +204,21 @@ const ExpensePage = () => {
   // };
 
   const renderExpenseItem = (expense: Expense) => {
-    const profile = userProfiles.get(expense.user_id);
+    const profile = expense.profiles ?? userProfiles.get(expense.user_id);
+    const isOwn = user?.id === expense.user_id;
+    const displayName =
+      profile?.display_name ||
+      (isOwn ? user?.user_metadata?.full_name || user?.email : null);
+    const avatarUrl =
+      profile?.avatar_url ||
+      (isOwn ? user?.user_metadata?.avatar_url : null);
     return (
     <div className="flex justify-between items-start">
       <div className="flex-1">
         <div className="flex items-center gap-2 mb-2">
           <UserAvatar
-            displayName={profile?.display_name}
-            avatarUrl={profile?.avatar_url}
+            displayName={displayName}
+            avatarUrl={avatarUrl}
             size="sm"
           />
           <h3 className="font-semibold text-foreground">
