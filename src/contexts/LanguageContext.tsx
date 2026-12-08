@@ -209,7 +209,7 @@ const translations: Record<string, any> = {
 
     fertilizerPlanner: {
       title: "Fertilizer Planner",
-      description: "Plan and track your fertilizer applications",
+      description: "Plan and track your fertilizer activities",
       defaultTitle: "Fertilizer Application",
       stage: "Growth Stage",
       amount: "Amount",
@@ -218,6 +218,19 @@ const translations: Record<string, any> = {
       editTitle: "Edit Fertilizer Plan",
       addTitle: "Add Fertilizer Plan",
       deleteConfirm: "Are you sure you want to delete this fertilizer plan?",
+    },
+    views: {
+      list: "List",
+      kanban: "Kanban",
+      calendar: "Calendar",
+    },
+    calendar: {
+      today: "Today",
+      previousMonth: "Previous month",
+      nextMonth: "Next month",
+      more: "more",
+      addOnDay: "Add plan",
+      noPlansOnDay: "No plans on this day",
     },
     status: {
       plan: "Planned",
@@ -254,7 +267,7 @@ const translations: Record<string, any> = {
     otherSetting: "ตั้งค่าอื่น",
     fertilizerPlanner: {
       title: "แผนการให้ปุ๋ย",
-      description: "วางแผนและติดตามการให้ปุ๋ยของคุณ",
+      description: "วางแผนและติดตามกิจกรรมการให้ปุ๋ยของคุณ",
       defaultTitle: "การใส่ปุ๋ย",
       stage: "ระยะการเจริญเติบโต",
       amount: "ปริมาณ",
@@ -263,6 +276,19 @@ const translations: Record<string, any> = {
       editTitle: "แก้ไขแผนการปุ๋ย",
       addTitle: "เพิ่มแผนการปุ๋ย",
       deleteConfirm: "คุณแน่ใจหรือไม่ว่าต้องการลบแผนการให้ปุ๋ยนี้?",
+    },
+    views: {
+      list: "รายการ",
+      kanban: "คัมบัง",
+      calendar: "ปฏิทิน",
+    },
+    calendar: {
+      today: "วันนี้",
+      previousMonth: "เดือนก่อนหน้า",
+      nextMonth: "เดือนถัดไป",
+      more: "เพิ่มเติม",
+      addOnDay: "เพิ่มแผน",
+      noPlansOnDay: "ไม่มีแผนในวันนี้",
     },
     status: {
       plan: "วางแผน",

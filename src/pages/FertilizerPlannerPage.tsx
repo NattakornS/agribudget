@@ -20,7 +20,8 @@ import {
   updateFertilizerPlan,
 } from "@/services/fertilizerService";
 import { KanbanBoard } from "@/components/fertilizer/KanbanBoard";
-import { ViewToggle } from "@/components/fertilizer/ViewToggle";
+import { ViewToggle, type PlannerView } from "@/components/fertilizer/ViewToggle";
+import { CalendarView } from "@/components/fertilizer/CalendarView";
 import FloatingActionButton from "@/components/FloatingActionButton";
 import RecordList from "@/components/RecordList";
 import EditModal from "@/components/EditModal";
@@ -72,7 +73,7 @@ const FertilizerPlannerPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<FertilizerPlan | null>(null);
   const [selectedExpenseIds, setSelectedExpenseIds] = useState<string[]>([]);
-  const [viewMode, setViewMode] = useState<"list" | "kanban">("list");
+  const [viewMode, setViewMode] = useState<PlannerView>("list");
 
   const { selectedCropId,selectedCrop } = useCropFilter();
   const { selectedYear, isAllYears, refreshYears } = useYearFilter();
@@ -212,7 +213,7 @@ const FertilizerPlannerPage = () => {
     }
   };
 
-  const handleOpenModal = (plan?: FertilizerPlan) => {
+  const handleOpenModal = (plan?: FertilizerPlan, date?: string) => {
     if (plan) {
       setSelectedPlan(plan);
       setValue("crop_id", plan.crop_id);
@@ -228,7 +229,7 @@ const FertilizerPlannerPage = () => {
     } else {
       setSelectedPlan(null);
       setSelectedExpenseIds([]);
-      reset(defaultValues);
+      reset(date ? { ...defaultValues, plan_date: date } : defaultValues);
     }
     setIsModalOpen(true);
   };
@@ -394,8 +395,8 @@ const FertilizerPlannerPage = () => {
       {/* Header */}
       <div className="relative h-full w-full">
         <PageNavHeader
-          title={t("income")}
-          description={t("trackAndManageIncome")}
+          title={t("fertilizerPlanner.title")}
+          description={t("fertilizerPlanner.description")}
           coverImage={selectedCrop?.crop_type?.image}
         />
         <div className="absolute inset-y-2 right-2">
@@ -463,6 +464,19 @@ const FertilizerPlannerPage = () => {
             records={filteredPlans}
             onRecordClick={handleOpenModal}
             renderItem={renderPlanItem}
+          />
+        ) : viewMode === "calendar" ? (
+          <CalendarView
+            key={isAllYears ? "all" : selectedYear}
+            plans={filteredPlans}
+            initialMonth={
+              isAllYears || selectedYear === new Date().getFullYear()
+                ? undefined
+                : new Date(selectedYear, 0, 1)
+            }
+            onPlanClick={(plan) => handleOpenModal(plan)}
+            onAddPlan={(date) => handleOpenModal(undefined, date)}
+            renderPlanItem={renderPlanItem}
           />
         ) : (
           <KanbanBoard
