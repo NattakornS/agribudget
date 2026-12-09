@@ -1,7 +1,9 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { Session, User, AuthResponse, SignUpWithPasswordCredentials, Provider, OAuthResponse, UserIdentity } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabaseClient';
 import { claimPendingInvitationsByEmail } from '@/services/cropShareService';
+import { clearCategoryCache } from '@/services/categoryService';
+import { clearCache } from '@/lib/queryCache';
 
 interface IAuthProvider {
   id: string;
@@ -31,50 +33,57 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [loading, setLoading] = useState(true);
   const [providers, setProviders] = useState<IAuthProvider[]>([]);
 
-  const refreshProviders = async () => {
-    if (!user) return;
-    
+  const toProviders = (u: User | null | undefined): IAuthProvider[] =>
+    (u?.identities ?? []).map((identity) => ({
+      id: identity.id,
+      provider: identity.provider,
+      created_at: identity.created_at,
+    }));
+
+  // Explicit refresh (after link/unlink): one getUser() call to the auth server
+  const refreshProviders = useCallback(async () => {
     try {
-      const { data: identities, error } = await supabase.auth.getUser();
-      if (!error && identities.user?.identities) {
-        const providerData = identities.user.identities.map<IAuthProvider>(identity => ({
-          id: identity.id,
-          provider: identity.provider,
-          created_at: identity.created_at,
-        }));
-        setProviders(providerData);
-      }
+      const { data, error } = await supabase.auth.getUser();
+      if (!error) setProviders(toProviders(data.user));
     } catch (error) {
       console.error('Error fetching providers:', error);
     }
-  };
+  }, []);
+
+  const lastUserId = useRef<string | null>(null);
+  const claimedFor = useRef<string | null>(null);
 
   useEffect(() => {
-    const { data: authListener } = supabase.auth.onAuthStateChange(
-      async (_event, session) => {
-        setSession(session);
-        setUser(session?.user ?? null);
-        setLoading(false);
-        if (session?.user) {
-          await refreshProviders();
-          if (_event === 'SIGNED_IN' && session.user.email) {
-            claimPendingInvitationsByEmail(session.user.email, session.user.id).catch(console.error);
-          }
-        }
-      }
-    );
+    // onAuthStateChange emits INITIAL_SESSION on subscribe, so a separate getSession()
+    // call is not needed. The callback must not await Supabase calls (it can deadlock
+    // the auth lock), so follow-up work is fired without awaiting.
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      const nextUser = nextSession?.user ?? null;
 
-    // Get initial session
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-        setSession(session);
-        setUser(session?.user ?? null);
-        setLoading(false);
-        if (session?.user) {
-          await refreshProviders();
-          if (session.user.email) {
-            claimPendingInvitationsByEmail(session.user.email, session.user.id).catch(console.error);
-          }
-        }
+      // Different (or no) user: drop every cached query/category from the previous one
+      if (lastUserId.current !== (nextUser?.id ?? null)) {
+        clearCache();
+        clearCategoryCache();
+        lastUserId.current = nextUser?.id ?? null;
+      }
+
+      setSession(nextSession);
+      // Keep the same user object on TOKEN_REFRESHED so effects depending on `user` don't re-run
+      setUser((prev) => (prev && nextUser && prev.id === nextUser.id && _event === 'TOKEN_REFRESHED' ? prev : nextUser));
+      setLoading(false);
+
+      if (!nextUser) {
+        setProviders([]);
+        return;
+      }
+      // Identities come with the session user: no extra getUser() round-trip
+      if (nextUser.identities) setProviders(toProviders(nextUser));
+
+      // Claim invitations sent to this email once per user per page load
+      if (nextUser.email && claimedFor.current !== nextUser.id) {
+        claimedFor.current = nextUser.id;
+        claimPendingInvitationsByEmail(nextUser.email, nextUser.id).catch(console.error);
+      }
     });
 
     return () => {

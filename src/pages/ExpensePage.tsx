@@ -18,7 +18,6 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlertCircle, Calendar } from 'lucide-react';
-import { getUserProfiles, type UserProfile } from '@/services/profileService';
 
 const ExpensePage = () => {
   const { t } = useLanguage();
@@ -32,7 +31,6 @@ const ExpensePage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
   const [selectedCategory, setSelectedCategory] = useState(t('all'));
-  const [userProfiles, setUserProfiles] = useState<Map<string, UserProfile>>(new Map());
 
   const { selectedYear, isAllYears } = useYearFilter();
 
@@ -53,8 +51,6 @@ const ExpensePage = () => {
       const matchesYear = isAllYears || expenseYear === selectedYear;
       const matchesCrop = !selectedCropId || expense.crop_id === selectedCropId;
       const matchesCategory = selectedCategory === t('all') || expense.categories?.name === selectedCategory;
-      console.log(expense.categories?.name ,selectedCategory);
-      
       return matchesYear && matchesCrop && matchesCategory;
     });
   }, [expenses, selectedCropId, selectedYear, isAllYears, selectedCategory]);
@@ -74,9 +70,6 @@ const ExpensePage = () => {
         setLoading(true);
         const expensesData = await getExpenses();
         setExpenses(expensesData as unknown as Expense[]);
-        const uniqueUserIds = [...new Set((expensesData as any[]).map((e) => e.user_id).filter(Boolean))];
-        const profiles = await getUserProfiles(uniqueUserIds).catch(() => []);
-        setUserProfiles(new Map(profiles.map((p) => [p.id, p])));
         setError(null);
       } catch (err: any) {
         setError(err.message);
@@ -148,7 +141,8 @@ const ExpensePage = () => {
   // };
 
   const renderExpenseItem = (expense: Expense) => {
-    const profile = expense.profiles ?? userProfiles.get(expense.user_id);
+    // Author profile is embedded in the expenses query (profiles join), no extra request
+    const profile = expense.profiles;
     const isOwn = user?.id === expense.user_id;
     const displayName =
       profile?.display_name ||

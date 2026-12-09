@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabaseClient';
 import type { FertilizerPlanFormData, PlanStatus } from '@/types';
-import { getAcceptedSharedCropIds, getOwnedSharedCropIds } from './cropShareService';
+import { cached, invalidate } from '@/lib/queryCache';
+import { requireUserId } from '@/lib/session';
 
 const PLANNER_TABLE = 'fertilize_planner';
 const JOIN_TABLE = 'fertilize_planner_expenses';
@@ -11,47 +12,19 @@ const PLAN_SELECT = `
   fertilize_planner_expenses ( expenses ( id, expense_date, amount, detail ) )
 `;
 
-export const getFertilizerPlans = async () => {
-  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-  if (sessionError || !sessionData.session) throw new Error('User not authenticated');
-  const userId = sessionData.session.user.id;
-
-  const [ownResult, sharedWithMeIds, mySharedIds] = await Promise.all([
-    supabase
+/** Own + shared-crop plans in ONE request (fertilize_planner_select RLS uses is_crop_member). */
+export const getFertilizerPlans = () =>
+  cached('plans', async () => {
+    const { data, error } = await supabase
       .from(PLANNER_TABLE)
       .select(PLAN_SELECT)
-      .eq('user_id', userId)
-      .order('plan_date', { ascending: true }),
-    getAcceptedSharedCropIds().catch(() => []),
-    getOwnedSharedCropIds().catch(() => []),
-  ]);
-
-  if (ownResult.error) throw ownResult.error;
-
-  const allSharedCropIds = [...new Set([...sharedWithMeIds, ...mySharedIds])];
-
-  if (allSharedCropIds.length === 0) return ownResult.data ?? [];
-
-  const { data: crossData, error: crossError } = await supabase
-    .from(PLANNER_TABLE)
-    .select(PLAN_SELECT)
-    .in('crop_id', allSharedCropIds)
-    .order('plan_date', { ascending: true });
-
-  if (crossError) throw crossError;
-
-  const seen = new Set<string>();
-  return [...(ownResult.data ?? []), ...(crossData ?? [])].filter((e) => {
-    if (seen.has(e.id)) return false;
-    seen.add(e.id);
-    return true;
+      .order('plan_date', { ascending: true });
+    if (error) throw error;
+    return data ?? [];
   });
-};
 
 export const createFertilizerPlan = async (formData: FertilizerPlanFormData) => {
-  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-  if (sessionError || !sessionData.session) throw new Error('User not authenticated');
-  const userId = sessionData.session.user.id;
+  const userId = await requireUserId();
 
   // 1. Prepare the main plan data
   const planData = {
@@ -86,6 +59,7 @@ export const createFertilizerPlan = async (formData: FertilizerPlanFormData) => 
     if (linkError) throw linkError;
   }
 
+  invalidate('plans');
   return newPlan;
 };
 
@@ -98,14 +72,13 @@ export const updatePlanStatus = async (id: string, status: PlanStatus) => {
     .single();
 
   if (error) throw error;
+  invalidate('plans');
   return data;
 };
 
 
 export const updateFertilizerPlan = async (id: string, formData: FertilizerPlanFormData) => {
-  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-  if (sessionError || !sessionData.session) throw new Error('User not authenticated');
-  const userId = sessionData.session.user.id;
+  const userId = await requireUserId();
 
   // 1. Update the main plan data
   const planData = {
@@ -119,22 +92,16 @@ export const updateFertilizerPlan = async (id: string, formData: FertilizerPlanF
     updated_at: new Date().toISOString(),
   };
 
-  // 2. Update the plan record
-  const { data: updatedPlan, error: planError } = await supabase
-    .from(PLANNER_TABLE)
-    .update(planData)
-    .eq('id', id)
-    .select()
-    .single();
+  // 2 + 3. Update the plan record and clear its expense links in parallel
+  const [
+    { data: updatedPlan, error: planError },
+    { error: deleteLinksError },
+  ] = await Promise.all([
+    supabase.from(PLANNER_TABLE).update(planData).eq('id', id).select('id').single(),
+    supabase.from(JOIN_TABLE).delete().eq('plan_id', id),
+  ]);
 
   if (planError) throw planError;
-
-  // 3. Delete existing expense links
-  const { error: deleteLinksError } = await supabase
-    .from(JOIN_TABLE)
-    .delete()
-    .eq('plan_id', id);
-
   if (deleteLinksError) throw deleteLinksError;
 
   // 4. Create new expense links if any
@@ -149,6 +116,7 @@ export const updateFertilizerPlan = async (id: string, formData: FertilizerPlanF
     if (linkError) throw linkError;
   }
 
+  invalidate('plans');
   return updatedPlan;
 };
 
@@ -159,4 +127,5 @@ export const deleteFertilizerPlan = async (id: string) => {
     .eq('id', id);
 
   if (error) throw error;
+  invalidate('plans');
 };

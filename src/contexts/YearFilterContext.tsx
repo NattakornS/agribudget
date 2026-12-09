@@ -1,5 +1,15 @@
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
-import { supabase } from '@/lib/supabaseClient';
+import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
+import { onCacheUpdate, peek } from '@/lib/queryCache';
+import { getIncome } from '@/services/incomeService';
+import { getExpenses } from '@/services/expenseService';
+import { getFertilizerPlans } from '@/services/fertilizerService';
+
+type YearSource = 'income' | 'expenses' | 'plans';
+const DATE_FIELD: Record<YearSource, string> = {
+  income: 'income_date',
+  expenses: 'expense_date',
+  plans: 'plan_date',
+};
 
 interface YearFilterContextType {
   selectedYear: number;
@@ -21,45 +31,51 @@ export function YearFilterProvider({ children }: YearFilterProviderProps) {
   const [availableYears, setAvailableYears] = useState<number[]>([currentYear]);
   const isAllYears = selectedYear === 0;
 
-  const refreshYears = useCallback(async () => {
+  // Years are derived from the same cached lists the pages use, so this costs no extra
+  // requests (it used to download every date row of three tables on its own).
+  const yearsBySource = useRef(new Map<YearSource, Set<number>>());
+
+  const publish = useCallback(() => {
+    const yearSet = new Set<number>();
+    for (let year = 2020; year <= currentYear; year++) yearSet.add(year);
+    yearsBySource.current.forEach((ys) => ys.forEach((y) => yearSet.add(y)));
+    setAvailableYears([0, ...Array.from(yearSet).sort((a, b) => a - b)]);
+  }, [currentYear]);
+
+  const absorb = useCallback(async (source: YearSource, rows: Promise<unknown[]>) => {
     try {
-      const yearSet = new Set<number>();
-      for (let year = 2020; year <= currentYear; year++) {
-        yearSet.add(year);
+      const years = new Set<number>();
+      for (const row of (await rows) as Record<string, unknown>[]) {
+        const val = row[DATE_FIELD[source]];
+        if (typeof val !== 'string' || !val) continue;
+        const year = new Date(val).getFullYear();
+        if (Number.isFinite(year)) years.add(year);
       }
-
-      const [plannerRes, incomeRes, expenseRes] = await Promise.all([
-        supabase.from('fertilize_planner').select('plan_date'),
-        supabase.from('income').select('income_date'),
-        supabase.from('expenses').select('expense_date'),
-      ]);
-
-      const addDates = (rows: Record<string, string | null>[] | null, key: string) => {
-        if (!rows) return;
-        for (const row of rows) {
-          const val = row[key];
-          if (!val) continue;
-          const year = new Date(val).getFullYear();
-          if (Number.isFinite(year)) {
-            yearSet.add(year);
-          }
-        }
-      };
-
-      if (!plannerRes.error) addDates(plannerRes.data, 'plan_date');
-      if (!incomeRes.error) addDates(incomeRes.data, 'income_date');
-      if (!expenseRes.error) addDates(expenseRes.data, 'expense_date');
-
-      const sortedYears = Array.from(yearSet).sort((a, b) => a - b);
-      setAvailableYears([0, ...sortedYears]);
+      yearsBySource.current.set(source, years);
+      publish();
     } catch (error) {
       console.error('Error refreshing years:', error);
     }
-  }, [currentYear]);
+  }, [publish]);
+
+  const refreshYears = useCallback(async () => {
+    await Promise.all([
+      absorb('plans', getFertilizerPlans()),
+      absorb('income', getIncome()),
+      absorb('expenses', getExpenses()),
+    ]);
+  }, [absorb]);
 
   useEffect(() => {
     refreshYears();
-  }, [refreshYears]);
+    // When a page refetches one list, recompute from the fresh data only (never fetch here)
+    return onCacheUpdate((key) => {
+      if (key in DATE_FIELD) {
+        const rows = peek<unknown[]>(key);
+        if (rows) absorb(key as YearSource, rows);
+      }
+    });
+  }, [refreshYears, absorb]);
 
   return (
     <YearFilterContext.Provider value={{ selectedYear, setSelectedYear, availableYears, refreshYears, isAllYears }}>

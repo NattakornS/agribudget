@@ -1,55 +1,35 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getCrops } from '@/services/cropService';
-import type { Crop } from '@/types';
+import { useCropFilter } from '@/contexts/CropFilterContext';
 
 interface FirstTimeUserRedirectProps {
   children: React.ReactNode;
 }
 
 const FirstTimeUserRedirect = ({ children }: FirstTimeUserRedirectProps) => {
-  const [isLoading, setIsLoading] = useState(true);
-  const [shouldRedirect, setShouldRedirect] = useState(false);
+  // Reuses the crops CropFilterProvider already loads instead of fetching them again
+  const { crops, loading, error } = useCropFilter();
   const navigate = useNavigate();
+  const [checked, setChecked] = useState(
+    () => window.location.pathname.includes('/crops') || !!sessionStorage.getItem('openCropModal'),
+  );
 
   useEffect(() => {
-    const checkUserCrops = async () => {
-      try {
-        const crops: Crop[] = await getCrops();
-        
-        // If user has no crops, redirect to the crops page with auto-open modal flag
-        if (crops.length === 0) {
-          setShouldRedirect(true);
-          // Store flag in sessionStorage to trigger modal open
-          sessionStorage.setItem('openCropModal', 'true');
-          navigate('/crops');
-        }
-      } catch (error) {
-        console.error('Error checking user crops:', error);
-        // On error, don't redirect, just show the original page
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    // Only check if we're not already on profile page and no modal flag is set
-    if (!window.location.pathname.includes('/crops') && !sessionStorage.getItem('openCropModal')) {
-      checkUserCrops();
-    } else {
-      setIsLoading(false);
+    if (checked || loading) return;
+    setChecked(true);
+    // If the user has no crops, send them to the crops page with the add form open
+    if (!error && crops.length === 0) {
+      sessionStorage.setItem('openCropModal', 'true');
+      navigate('/crops');
     }
-  }, [navigate]);
+  }, [checked, loading, error, crops.length, navigate]);
 
-  if (isLoading) {
+  if (!checked) {
     return (
       <div className="flex items-center justify-center min-h-screen min-w-screen">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
       </div>
     );
-  }
-
-  if (shouldRedirect) {
-    return null; // Will redirect
   }
 
   return <>{children}</>;
