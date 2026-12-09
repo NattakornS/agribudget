@@ -1,4 +1,5 @@
-import CropSettings from "@/components/CropSettings";
+import { useCropFilter } from "@/contexts/CropFilterContext";
+import { Link } from "react-router-dom";
 import InvitationsPanel from "@/components/InvitationsPanel";
 import PageNavHeader from "@/components/PageNavHeader";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
@@ -18,6 +19,8 @@ import { supabase } from "@/lib/supabaseClient";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AlertCircle,
+  ChevronRight,
+  Sprout,
   Calendar,
   CheckCircle,
   Edit,
@@ -65,7 +68,7 @@ const ProfilePage = () => {
   const [success, setSuccess] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [autoOpenCropModal, setAutoOpenCropModal] = useState(false);
+  const { crops } = useCropFilter();
   const {
     register,
     handleSubmit,
@@ -96,12 +99,6 @@ const ProfilePage = () => {
         location: user.user_metadata?.location || "",
       });
 
-      // Check if we should auto-open crop modal
-      const shouldOpenModal = sessionStorage.getItem("openCropModal");
-      if (shouldOpenModal === "true") {
-        setAutoOpenCropModal(true);
-        sessionStorage.removeItem("openCropModal"); // Clear the flag
-      }
 
       setLoading(false);
     }
@@ -228,12 +225,13 @@ const ProfilePage = () => {
       />
 
       {/* Quick Actions */}
-      <div className="flex gap-2 visible md:invisible">
+      {/* Quick Actions (mobile): three equal tiles that always fit the screen width */}
+      <div className="grid grid-cols-3 gap-2 md:hidden [&>*]:glass [&>*]:h-11 [&>*]:w-full [&>*]:min-w-0 [&>*]:gap-1.5 [&>*]:rounded-2xl [&>*]:!px-2 [&>*]:text-sm">
         <LanguageSwitcher />
-        <ThemeToggle></ThemeToggle>
-        <Button variant="default" onClick={signOut} className="justify-start">
-          <LogOut className="h-4 w-4" />
-          <span>{t("logout")}</span>
+        <ThemeToggle />
+        <Button variant="outline" onClick={signOut} className="text-destructive hover:text-destructive">
+          <LogOut className="h-4 w-4 shrink-0" />
+          <span className="truncate">{t("logout")}</span>
         </Button>
       </div>
 
@@ -285,12 +283,12 @@ const ProfilePage = () => {
 
             {/* Email */}
             <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
-              <Mail className="h-4 w-4 text-muted-foreground" />
-              <div className="flex-1">
+              <Mail className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{t("email")}</p>
-                <p className="text-sm text-muted-foreground">{profile.email}</p>
+                <p className="truncate text-sm text-muted-foreground" title={profile.email}>{profile.email}</p>
               </div>
-              <Badge variant="secondary">{t("verified")}</Badge>
+              <Badge variant="secondary" className="shrink-0">{t("verified")}</Badge>
             </div>
 
             {/* Account Details */}
@@ -429,11 +427,22 @@ const ProfilePage = () => {
       {/* Pending Invitations */}
       <InvitationsPanel />
 
-      {/* Crop Settings Section */}
-      <CropSettings
-        autoOpenModal={autoOpenCropModal}
-        onModalClose={() => setAutoOpenCropModal(false)}
-      />
+      {/* Crop settings now live on their own page */}
+      <Link
+        to="/crops"
+        className="glass flex items-center gap-4 rounded-3xl border p-4 text-foreground transition-colors hover:bg-foreground/5"
+      >
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-success/15 text-success">
+          <Sprout className="h-6 w-6" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{t("cropsPage.manage")}</span>
+          <span className="block text-sm font-normal text-muted-foreground">
+            {crops.length} {t("cropsPage.fields")} · {t("cropsPage.manageHint")}
+          </span>
+        </span>
+        <ChevronRight className="h-5 w-5 text-muted-foreground" />
+      </Link>
 
       {/* Authentication Provider Management */}
       <div className="hidden">
@@ -449,12 +458,12 @@ const ProfilePage = () => {
         <CardContent>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div className="text-center p-4 bg-green-50 rounded-lg">
-              <p className="text-2xl font-bold text-green-600">{t("active")}</p>
+              <p className="truncate text-xl font-bold sm:text-2xl text-green-600">{t("active")}</p>
               <p className="text-sm text-green-700">{t("accountStatus")}</p>
             </div>
 
             <div className="text-center p-4 bg-blue-50 rounded-lg">
-              <p className="text-2xl font-bold text-blue-600">
+              <p className="truncate text-xl font-bold sm:text-2xl text-blue-600">
                 {new Date().getFullYear() -
                   new Date(profile.created_at).getFullYear() || "< 1"}
               </p>
@@ -462,14 +471,14 @@ const ProfilePage = () => {
             </div>
 
             <div className="text-center p-4 bg-purple-50 rounded-lg">
-              <p className="text-2xl font-bold text-purple-600">
+              <p className="truncate text-xl font-bold sm:text-2xl text-purple-600">
                 {t("farmer")}
               </p>
               <p className="text-sm text-purple-700">{t("accountType")}</p>
             </div>
 
             <div className="text-center p-4 bg-orange-50 rounded-lg">
-              <p className="text-2xl font-bold text-orange-600">
+              <p className="truncate text-xl font-bold sm:text-2xl text-orange-600">
                 {t("premium")}
               </p>
               <p className="text-sm text-orange-700">{t("plan")}</p>

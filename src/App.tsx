@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
 import { CropFilterProvider } from "./contexts/CropFilterContext";
 import LanguageProvider from "./contexts/LanguageContext";
@@ -14,7 +14,7 @@ import FertilizerPlannerPage from "./pages/FertilizerPlannerPage";
 import IncomePage from "./pages/IncomePage";
 import LoginPage from "./pages/LoginPage";
 import ProfilePage from "./pages/ProfilePage";
-import SettingsPage from "./pages/SettingsPage";
+import CropsPage from "./pages/CropsPage";
 import ThemeTestPage from "./pages/ThemeTestPage";
 import NewDesignPage from "./pages/NewDesignPage";
 
@@ -42,7 +42,8 @@ function App() {
                   <Route path="/income" element={<IncomePage />} />
                   <Route path="/expenses" element={<ExpensePage />} />
                   <Route path="/planner" element={<FertilizerPlannerPage />} />
-                  <Route path="/settings" element={<SettingsPage />} />
+                  <Route path="/crops" element={<CropsPage />} />
+                  <Route path="/settings" element={<Navigate to="/crops" replace />} />
                   <Route path="/profile" element={<ProfilePage />} />
                   <Route path="/theme" element={<ThemeTestPage />} />
                 </Route>

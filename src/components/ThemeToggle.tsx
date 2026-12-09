@@ -41,7 +41,7 @@ export const ThemeToggle: React.FC = () => {
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className="justify-center">
           {getIcon()}
-          <span className="ml-2">{getLabel()}</span>
+          <span className="truncate">{getLabel()}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

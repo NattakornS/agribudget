@@ -154,7 +154,8 @@ const DashboardPage = () => {
 
   // ---- Derived values for the overview ----
   const scopeCrops = selectedCropId ? crops.filter((c) => c.id === selectedCropId) : crops;
-  const totalArea = scopeCrops.reduce((sum, c) => sum + (Number(c.area) || 0), 0);
+  // crops.area is stored in m²; 1 rai = 1,600 m²
+  const totalArea = scopeCrops.reduce((sum, c) => sum + (Number(c.area) || 0), 0) / 1600;
   const totalTrees = scopeCrops.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
   const netProfit = totalIncome - totalExpenses;
   const margin = totalIncome > 0 ? Math.round((netProfit / totalIncome) * 100) : 0;
@@ -295,7 +296,7 @@ const DashboardPage = () => {
                   { v: String(filteredIncome.length), l: t("dash.sales") },
                 ].map((s) => (
                   <div key={s.l} className="px-4 sm:px-6">
-                    <div className="font-dot text-2xl">{s.v}</div>
+                    <div className=" text-2xl">{s.v}</div>
                     <div className="text-xs text-white/70">{s.l}</div>
                   </div>
                 ))}
@@ -422,7 +423,7 @@ const DashboardPage = () => {
                     {Math.abs(priceChange).toFixed(1)}%
                   </span>
                 )}
-                <span className="font-dot text-2xl">{fmt(lastPrice, 2)}</span>
+                <span className="text-2xl">{fmt(lastPrice, 2)}</span>
               </span>
             </div>
           </section>

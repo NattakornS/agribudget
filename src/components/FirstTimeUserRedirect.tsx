@@ -17,12 +17,12 @@ const FirstTimeUserRedirect = ({ children }: FirstTimeUserRedirectProps) => {
       try {
         const crops: Crop[] = await getCrops();
         
-        // If user has no crops, redirect to profile page with auto-open modal flag
+        // If user has no crops, redirect to the crops page with auto-open modal flag
         if (crops.length === 0) {
           setShouldRedirect(true);
           // Store flag in sessionStorage to trigger modal open
           sessionStorage.setItem('openCropModal', 'true');
-          navigate('/profile');
+          navigate('/crops');
         }
       } catch (error) {
         console.error('Error checking user crops:', error);
@@ -33,7 +33,7 @@ const FirstTimeUserRedirect = ({ children }: FirstTimeUserRedirectProps) => {
     };
 
     // Only check if we're not already on profile page and no modal flag is set
-    if (!window.location.pathname.includes('/profile') && !sessionStorage.getItem('openCropModal')) {
+    if (!window.location.pathname.includes('/crops') && !sessionStorage.getItem('openCropModal')) {
       checkUserCrops();
     } else {
       setIsLoading(false);

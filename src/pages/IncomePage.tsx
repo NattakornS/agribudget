@@ -288,7 +288,7 @@ const IncomePage = () => {
       )}
 
       {/* Category Filter */}
-      <div className="sticky -top-4 z-10 -mx-4 px-4 py-2 bg-background/95 backdrop-blur-sm border-b">
+      <div className="sticky-under-header sticky z-10 -mx-4 px-4 py-2 bg-background/95 backdrop-blur-sm border-b">
         <CategoryFilter
           categories={incomeCategories}
           selectedCategory={selectedCategory}

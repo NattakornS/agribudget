@@ -289,3 +289,115 @@ body,
     radial-gradient(40rem 25rem at 110% 10%, oklch(0.7 0.12 160 / 0.12), transparent 60%),
     var(--background);
 }
+/* ---- Crops page field map ---- */
+/* Dark mode: night-style OSM tiles, slightly warm to match the theme */
+.dark .field-map .leaflet-layer {
+  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(90%) saturate(60%) sepia(10%);
+}
+.field-map .leaflet-container {
+  background: var(--background);
+  font-family: inherit;
+}
+.field-map .leaflet-control-attribution {
+  background: color-mix(in oklch, var(--card) 85%, transparent);
+  color: var(--muted-foreground);
+  border-radius: 999px 0 0 0;
+  padding: 0 8px;
+  font-size: 10px;
+}
+.field-map .leaflet-control-attribution a {
+  color: inherit;
+}
+.field-pin-wrap {
+  background: none;
+  border: 0;
+}
+.field-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, calc(-100% - 6px));
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 5px 10px 5px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in oklch, var(--popover) 88%, transparent);
+  backdrop-filter: blur(10px);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 8px 20px -8px oklch(0 0 0 / 0.5);
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+.field-pin::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  transform: translateX(-50%) rotate(45deg);
+  background: inherit;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  z-index: -1;
+}
+.field-pin-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--success);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--success) 25%, transparent);
+}
+.field-pin.is-shared .field-pin-dot {
+  background: var(--chart-3);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--chart-3) 25%, transparent);
+}
+.field-pin:hover {
+  transform: translate(-50%, calc(-100% - 8px));
+}
+.field-pin.is-selected {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+  box-shadow: 0 10px 26px -6px var(--glow);
+}
+.field-pin.is-selected::after {
+  border-color: transparent;
+}
+.field-pin.is-selected .field-pin-dot {
+  background: var(--primary-foreground);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary-foreground) 25%, transparent);
+}
+
+/* ---- Mobile header: slides away on scroll down, back on scroll up ---- */
+/* Layout sets data-header="shown|hidden"; --header-h lets sticky bars sit under the header */
+[data-header] {
+  --header-h: 0px;
+}
+.app-header {
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.35s ease;
+}
+.sticky-under-header {
+  top: calc(var(--header-h) - 1rem);
+  transition: top 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (max-width: 767px) {
+  [data-header="shown"] {
+    --header-h: 60px;
+  }
+  [data-header="hidden"] .app-header {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-header,
+  .sticky-under-header {
+    transition: none;
+  }
+}
