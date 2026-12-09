@@ -10,6 +10,7 @@ import {
 } from "chart.js";
 import type { Expense, Income } from "@/types";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { paletteColor, useChartTheme, withAlpha } from "@/lib/chartTheme";
 // Register Chart.js components
 ChartJS.register(
   CategoryScale,
@@ -29,6 +30,7 @@ const ProfitStackChart: React.FC<IncomeBreakdownChartProps> = ({
   expenses,
 }) => {
   const { t } = useLanguage();
+  const { theme } = useChartTheme();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chartRef = useRef<ChartJS | null>(null);
 
@@ -78,13 +80,11 @@ const ProfitStackChart: React.FC<IncomeBreakdownChartProps> = ({
         return 0;
       });
 
-      const hue = (index * 137.5) % 360; // Golden angle for good color distribution
       return {
         label: `${cropName} - ${t('cost')}`,
         data,
-        backgroundColor: `hsla(${hue}, 60%, 45%, 0.8)`, // Darker shade for expenses
-        borderColor: `hsl(${hue}, 60%, 35%)`,
-        borderWidth: 1,
+        backgroundColor: withAlpha(paletteColor(index), 0.35), // ghost shade = cost
+        borderSkipped: false,
         stack: cropName, // Stack by crop name
       };
     });
@@ -99,13 +99,11 @@ const ProfitStackChart: React.FC<IncomeBreakdownChartProps> = ({
         return 0;
       });
 
-      const hue = (index * 137.5) % 360; // Same hue as expenses but lighter
       return {
         label: `${cropName} - ${t('profitable')}`,
         data,
-        backgroundColor: `hsla(${hue}, 70%, 65%, 0.8)`, // Lighter shade for profit
-        borderColor: `hsl(${hue}, 70%, 55%)`,
-        borderWidth: 1,
+        backgroundColor: paletteColor(index), // solid = profit
+        borderSkipped: false,
         stack: cropName, // Stack by crop name
       };
     });
@@ -136,115 +134,40 @@ const ProfitStackChart: React.FC<IncomeBreakdownChartProps> = ({
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
-              title: {
-                display: true,
-                text: t("breakDownIncomePerYear"),
-                font: {
-                  family: "Itim",
-                  size: 16,
-                  weight: "bold",
-                },
-              },
+              title: { display: true, text: t("breakDownIncomePerYear") },
               legend: {
                 position: "bottom",
                 labels: {
-                  font: {
-                    family: "Itim",
-                  },
                   generateLabels: function (chart: any) {
-                    const datasets = chart.data.datasets;
                     const cropNames = [
-                      ...new Set(
-                        datasets.map((d: any) => d.label?.split(" - ")[0])
-                      ),
+                      ...new Set(chart.data.datasets.map((d: any) => d.label?.split(" - ")[0])),
                     ] as string[];
-
-                    return cropNames.map((cropName: string, index: number) => {
-                      const hue = (index * 137.5) % 360;
-                      return {
-                        text: cropName || "Unknown",
-                        fillStyle: `hsl(${hue}, 70%, 55%)`,
-                        strokeStyle: `hsl(${hue}, 70%, 55%)`,
-                        lineWidth: 1,
-                        hidden: false,
-                        index: index,
-                      };
-                    });
+                    return cropNames.map((cropName: string, index: number) => ({
+                      text: cropName || "Unknown",
+                      fillStyle: paletteColor(index),
+                      strokeStyle: paletteColor(index),
+                      lineWidth: 0,
+                      pointStyle: "circle",
+                      hidden: false,
+                      index,
+                    }));
                   },
                 },
               },
-              //   tooltip: {
-              //     mode: 'index',
-              //     intersect: true,
-              //     callbacks: {
-              //       title: function(context: any) {
-              //         return `Year: ${context[0].label}`;
-              //       },
-              //       label: function(context: any) {
-              //         const value = context.parsed.y;
-              //         const label = context.dataset.label;
-              //         return `${label}: ฿${Number(value).toLocaleString()}`;
-              //       },
-              //       afterBody: function(context: any) {
-              //         // Calculate total income for each crop in the tooltip
-              //         const cropTotals: { [crop: string]: { expense: number, profit: number } } = {};
-
-              //         context.forEach((item: any) => {
-              //           const [cropName, type] = item.dataset.label.split(' - ');
-              //           if (!cropTotals[cropName]) {
-              //             cropTotals[cropName] = { expense: 0, profit: 0 };
-              //           }
-              //           if (type === 'Expenses') {
-              //             cropTotals[cropName].expense = item.parsed.y;
-              //           } else if (type === 'Profit') {
-              //             cropTotals[cropName].profit = item.parsed.y;
-              //           }
-              //         });
-
-              //         const summaries: string[] = [];
-              //         Object.entries(cropTotals).forEach(([cropName, totals]) => {
-              //           const totalIncome = totals.expense + totals.profit;
-              //           if (totalIncome > 0) {
-              //             summaries.push(`${cropName} Total Income: ฿${totalIncome.toLocaleString()}`);
-              //           }
-              //         });
-
-              //         return summaries;
-              //       },
-              //     },
-              //   },
+              tooltip: {
+                callbacks: {
+                  label: (ctx: any) => `${ctx.dataset.label}: ฿${Number(ctx.parsed.y).toLocaleString()}`,
+                },
+              },
             },
             scales: {
-              x: {
-                stacked: true,
-                title: {
-                  display: true,
-                  text: "Year",
-                  font: {
-                    family: "Itim",
-                    size: 14,
-                    weight: "bold",
-                  },
-                },
-              },
+              x: { stacked: true, grid: { display: false } },
               y: {
                 stacked: true,
                 beginAtZero: true,
-                title: {
-                  display: true,
-                  text: `${t('income')} (฿)`,
-                  font: {
-                    family: "Itim",
-                    size: 14,
-                    weight: "bold",
-                  },
-                },
                 ticks: {
                   callback: (value: any) =>
-                    `฿${Number(value).toLocaleString()}`,
-                },
-                grid: {
-                  color: "rgba(0, 0, 0, 0.1)",
+                    new Intl.NumberFormat("en-US", { notation: "compact" }).format(Number(value)),
                 },
               },
             },
@@ -264,7 +187,7 @@ const ProfitStackChart: React.FC<IncomeBreakdownChartProps> = ({
         chartRef.current = null;
       }
     };
-  }, [chartData]);
+  }, [chartData, theme]);
 
   if (income.length === 0 && expenses.length === 0) {
     return (

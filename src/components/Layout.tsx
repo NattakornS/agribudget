@@ -10,7 +10,7 @@ const Layout = () => {
   const location = useLocation();
   return (
     <SidebarProvider>
-      <div className="flex h-screen bg-background w-screen">
+      <div className="app-backdrop flex h-screen w-screen">
         {/* Desktop Sidebar */}
         <div className="hidden md:flex">
           <AppSidebar />
@@ -19,12 +19,14 @@ const Layout = () => {
         {/* Main Content */}
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Header with crop filter */}
-          <div className="p-4 border-b h-[60px] bg-sidebar-accent">
+          <div className="glass sticky top-0 z-20 px-4 py-3 h-[60px] border-b rounded-none">
             <div className="flex items-center justify-between">
               <div className="flex items-center">
                 {/* Mobile sidebar trigger */}
                 <div className="visible md:hidden flex items-center gap-2">
-                  <Sprout className="h-6 w-6 text-green-600" />
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 ring-1 ring-primary/30">
+                    <Sprout className="h-4 w-4 text-primary" />
+                  </span>
                   {/* <h2 className="text-xl font-bold text-foreground">
                     AgriBudget
                   </h2> */}
@@ -48,7 +50,7 @@ const Layout = () => {
             </div>
           </div>
 
-          <main className="flex-1 overflow-x-hidden overflow-y-auto bg-muted/30 p-4">
+          <main className="flex-1 overflow-x-hidden overflow-y-auto p-4 pb-28 md:pb-6">
             <Outlet />
           </main>
         </div>

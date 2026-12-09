@@ -133,16 +133,24 @@ const IncomePage = () => {
   // Opened from an auto-created expense on the Expense page: jump straight into that sale
   const location = useLocation();
   const navigate = useNavigate();
-  const openIncomeId = (location.state as { openIncomeId?: string } | null)?.openIncomeId;
+  const navState = location.state as { openIncomeId?: string; newSale?: boolean } | null;
+  const openIncomeId = navState?.openIncomeId;
+  const wantsNewSale = !!navState?.newSale;
   useEffect(() => {
-    if (loading || !openIncomeId) return;
-    const target = incomeList.find((i) => i.id === openIncomeId);
-    if (target) {
-      setSelectedIncome(target);
+    if (loading || (!openIncomeId && !wantsNewSale)) return;
+    if (openIncomeId) {
+      const target = incomeList.find((i) => i.id === openIncomeId);
+      if (target) {
+        setSelectedIncome(target);
+        setIsModalOpen(true);
+      }
+    } else {
+      // "Record sale" shortcut from the dashboard
+      setSelectedIncome(null);
       setIsModalOpen(true);
     }
     navigate(location.pathname, { replace: true, state: null });
-  }, [loading, openIncomeId, incomeList, navigate, location.pathname]);
+  }, [loading, openIncomeId, wantsNewSale, incomeList, navigate, location.pathname]);
 
   const handleOpenModal = (income?: Income) => {
     if (income) {
