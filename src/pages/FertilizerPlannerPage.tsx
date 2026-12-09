@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
+import { cropImage } from "@/services/cropPhotoService";
 import { useForm } from "react-hook-form";
 import { useYearFilter } from "@/contexts/YearFilterContext";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -397,7 +398,7 @@ const FertilizerPlannerPage = () => {
         <PageNavHeader
           title={t("fertilizerPlanner.title")}
           description={t("fertilizerPlanner.description")}
-          coverImage={selectedCrop?.crop_type?.image}
+          coverImage={selectedCrop ? cropImage(selectedCrop) : undefined}
         />
         <div className="absolute inset-y-2 right-2">
           <ViewToggle view={viewMode} onViewChange={setViewMode} />

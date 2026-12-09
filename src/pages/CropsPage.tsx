@@ -1,5 +1,6 @@
 import CropDetailPanel from "@/components/crops/CropDetailPanel";
 import CropFormDialog from "@/components/crops/CropFormDialog";
+import { cropImage } from "@/services/cropPhotoService";
 import FieldMap from "@/components/crops/FieldMap";
 import CropSharingPanel from "@/components/CropSharingPanel";
 import EditModal from "@/components/EditModal";
@@ -119,6 +120,8 @@ const CropsPage = () => {
       setFormOpen(true);
     },
     onShare: () => setSharing(selected),
+    onPhotoChanged: refreshCrops,
+    onError: setError,
     onOpenDashboard: () => {
       setSelectedCropId(selected.id);
       navigate("/");
@@ -159,8 +162,8 @@ const CropsPage = () => {
               )}
             >
               <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-success/15">
-                {crop.crop_type?.image ? (
-                  <img src={crop.crop_type.image} alt="" className="h-full w-full object-cover" />
+                {cropImage(crop) ? (
+                  <img src={cropImage(crop)!} alt="" loading="lazy" className="h-full w-full object-cover" />
                 ) : (
                   <Sprout className="absolute inset-0 m-auto h-6 w-6 text-success" />
                 )}

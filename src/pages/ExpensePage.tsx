@@ -1,4 +1,5 @@
 import CategoryFilter from '@/components/CategoryFilter';
+import { cropImage } from "@/services/cropPhotoService";
 import QuickExpenseDialog from '@/components/QuickExpenseDialog';
 import FloatingActionButton from '@/components/FloatingActionButton';
 import PageNavHeader from '@/components/PageNavHeader';
@@ -221,7 +222,7 @@ const ExpensePage = () => {
       <PageNavHeader
         title={t('expenses')}
         description={t('trackAndManageExpenses')}
-        coverImage={selectedCrop?.crop_type?.image}
+        coverImage={selectedCrop ? cropImage(selectedCrop) : undefined}
       />
 
       {/* Error Alert */}

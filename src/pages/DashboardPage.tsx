@@ -1,4 +1,5 @@
 import CropProductivityChart from "@/components/CropProductivityChart";
+import { cropImage } from "@/services/cropPhotoService";
 import { ExpensePieChart } from "@/components/ExpensePieChart";
 import { FertilizerUsageTable } from "@/components/FertilizerUsageTable";
 import PriceAmountLineChart from "@/components/PriceAmountLineChart";
@@ -160,8 +161,8 @@ const DashboardPage = () => {
   const netProfit = totalIncome - totalExpenses;
   const margin = totalIncome > 0 ? Math.round((netProfit / totalIncome) * 100) : 0;
   const heroImage =
-    selectedCrop?.crop_type?.image ??
-    scopeCrops.find((c) => c.crop_type?.image)?.crop_type?.image ??
+    (selectedCrop && cropImage(selectedCrop)) ??
+    scopeCrops.map(cropImage).find(Boolean) ??
     null;
 
   const salesByDate = useMemo(

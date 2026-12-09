@@ -18,6 +18,7 @@ const CROP_SELECT = `
   started_date,
   latitude,
   longitude,
+  image_url,
   crop_type ( id, name, image )
 `;
 

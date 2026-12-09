@@ -1,4 +1,5 @@
 import CategoryFilter from "@/components/CategoryFilter";
+import { cropImage } from "@/services/cropPhotoService";
 import FloatingActionButton from "@/components/FloatingActionButton";
 import PageNavHeader from "@/components/PageNavHeader";
 import QuickSaleDialog from "@/components/QuickSaleDialog";
@@ -276,7 +277,7 @@ const IncomePage = () => {
       <PageNavHeader
         title={t('income')}
         description={t('trackAndManageIncome')}
-        coverImage={selectedCrop?.crop_type?.image}
+        coverImage={selectedCrop ? cropImage(selectedCrop) : undefined}
       />
 
       {/* Error Alert */}

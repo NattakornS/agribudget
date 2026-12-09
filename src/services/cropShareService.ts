@@ -55,7 +55,7 @@ export const getPendingInvitations = (): Promise<CropShare[]> =>
   const session = await getSession();
   const { data, error } = await supabase
     .from(TABLE_NAME)
-    .select("*, crops(id, name, crop_type(id, name, image))")
+    .select("*, crops(id, name, image_url, crop_type(id, name, image))")
     .eq("invitee_user_id", session.user.id)
     .eq("status", "pending")
     .order("created_at", { ascending: false });

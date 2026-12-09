@@ -5,6 +5,8 @@ import { Label } from "@/components/ui/label";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { convertFromSqm, convertToSqm } from "@/lib/utils";
 import { createCrop, deleteCrop, updateCrop } from "@/services/cropService";
+import { CropPhotoError, removeCropPhoto, uploadCropPhoto } from "@/services/cropPhotoService";
+import CropPhotoField, { type PhotoChange } from "@/components/crops/CropPhotoField";
 import type { Crop, CropFormData } from "@/types";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
@@ -45,6 +47,7 @@ interface CropFormDialogProps {
 const CropFormDialog = ({ isOpen, crop, onClose, onSaved, onError }: CropFormDialogProps) => {
   const { t, language } = useLanguage();
   const [selectedMapLocation, setSelectedMapLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [photo, setPhoto] = useState<PhotoChange>({ kind: "keep" });
 
   const {
     register,
@@ -61,6 +64,7 @@ const CropFormDialog = ({ isOpen, crop, onClose, onSaved, onError }: CropFormDia
   // Load the crop into the form each time the dialog opens
   useEffect(() => {
     if (!isOpen) return;
+    setPhoto({ kind: "keep" });
     if (crop) {
       reset({
         name: crop.name,
@@ -94,11 +98,14 @@ const CropFormDialog = ({ isOpen, crop, onClose, onSaved, onError }: CropFormDia
       started_date: data.started_date || null,
     };
     try {
-      if (crop) await updateCrop(crop.id, cleaned);
-      else await createCrop(cleaned);
+      const saved = crop ? await updateCrop(crop.id, cleaned) : await createCrop(cleaned);
+      const target = { id: saved?.id ?? crop?.id, image_url: crop?.image_url ?? null };
+      if (target.id && photo.kind === "set") await uploadCropPhoto(target, photo.file);
+      else if (target.id && photo.kind === "remove") await removeCropPhoto(target);
       onSaved();
     } catch (err) {
-      onError(err instanceof Error ? err.message : String(err));
+      if (err instanceof CropPhotoError) onError(t(`cropPhoto.${err.code}`));
+      else onError(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -122,6 +129,16 @@ const CropFormDialog = ({ isOpen, crop, onClose, onSaved, onError }: CropFormDia
       title={crop ? t("editCrop") : t("addCrop")}
     >
         <div className="space-y-4">
+          <div className="space-y-2">
+            <Label>{t("cropPhoto.label")}</Label>
+            <CropPhotoField
+              currentUrl={crop?.image_url}
+              fallbackUrl={crop?.crop_type?.image}
+              value={photo}
+              onChange={setPhoto}
+            />
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="name">{t("cropName")} *</Label>

@@ -2,9 +2,13 @@ import DotNumber from "@/components/dashboard/DotNumber";
 import HarvestBars from "@/components/dashboard/HarvestBars";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { cn, formatArea, getDuration } from "@/lib/utils";
+import { CropPhotoError, cropImage, uploadCropPhoto } from "@/services/cropPhotoService";
 import type { Crop, Expense, FertilizerPlan, Income } from "@/types";
+import { useRef, useState } from "react";
 import {
+  Camera,
   CalendarDays,
+  Loader2,
   Clock,
   LayoutDashboard,
   MapPin,
@@ -30,6 +34,9 @@ interface CropDetailPanelProps {
   onEdit: () => void;
   onShare: () => void;
   onOpenDashboard: () => void;
+  /** Called after the photo was changed from the header camera button. */
+  onPhotoChanged?: () => void | Promise<void>;
+  onError?: (message: string) => void;
   onClose?: () => void;
   className?: string;
 }
@@ -52,12 +59,29 @@ const CropDetailPanel = ({
   onEdit,
   onShare,
   onOpenDashboard,
+  onPhotoChanged,
+  onError,
   onClose,
   className,
 }: CropDetailPanelProps) => {
   const { t, language } = useLanguage();
   const locale = language === "th" ? "th-TH" : "en-US";
-  const image = crop.crop_type?.image;
+  const image = cropImage(crop);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const changePhoto = async (file: File) => {
+    setUploading(true);
+    try {
+      await uploadCropPhoto(crop, file);
+      await onPhotoChanged?.();
+    } catch (err) {
+      if (err instanceof CropPhotoError) onError?.(t(`cropPhoto.${err.code}`));
+      else onError?.(err instanceof Error ? err.message : t("cropPhoto.failed"));
+    } finally {
+      setUploading(false);
+    }
+  };
   const hasLocation = crop.latitude != null && crop.longitude != null;
 
   const totalIncome = income.reduce((s, i) => s + i.sub_total, 0);
@@ -99,6 +123,31 @@ const CropDetailPanel = ({
           <div className="absolute inset-0 bg-[radial-gradient(90%_90%_at_30%_20%,oklch(0.7_0.14_150),oklch(0.25_0.04_150))]" />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+        {!crop._shared && (
+          <>
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading}
+              aria-label={image ? t("cropPhoto.change") : t("cropPhoto.add")}
+              className="absolute left-3 top-3 flex h-8 items-center gap-1.5 rounded-full bg-black/40 !px-3 !py-0 text-xs text-white backdrop-blur hover:bg-black/60 disabled:opacity-70"
+            >
+              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
+              <span>{uploading ? t("cropPhoto.uploading") : image ? t("cropPhoto.change") : t("cropPhoto.add")}</span>
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) changePhoto(file);
+              }}
+            />
+          </>
+        )}
         {onClose && (
           <button
             type="button"
