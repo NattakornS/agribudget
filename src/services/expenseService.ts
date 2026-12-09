@@ -18,6 +18,7 @@ const EXPENSE_SELECT = `
   crop_id,
   crops ( name ),
   category_id,
+  source_income_id,
   categories ( name ),
   profiles (id, display_name,avatar_url)
 `;

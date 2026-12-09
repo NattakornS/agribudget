@@ -41,6 +41,8 @@ export interface Expense {
   detail?: string | null;
   crop_id: string;
   category_id?: string | null;
+  // Set when this expense was auto-created as a deduction of an income (sale)
+  source_income_id?: string | null;
   // The following fields are for display purposes after joining tables
   crops?: { name: string };
   categories?: { name: string };
@@ -94,6 +96,18 @@ export type IncomeFormData = {
   category_name: string;
   // Array of expense IDs to link
   linked_expense_ids: string[];
+  // Deductions (e.g. harvest service) auto-saved as linked expenses
+  deductions?: Deduction[];
+};
+
+export type DeductionMode = 'per_unit' | 'lump';
+
+export type Deduction = {
+  name: string;
+  mode: DeductionMode;
+  // ฿ per unit sold when mode = 'per_unit', total ฿ when mode = 'lump'
+  rate: number;
+  enabled: boolean;
 };
 
 export type PlanStatus = 'plan' | 'doing' | 'complete';
