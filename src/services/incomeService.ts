@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabaseClient';
-import type { IncomeFormData } from '@/types';
+import type { Deduction, IncomeFormData } from '@/types';
+import { deductionTotal } from '@/lib/quickDefaults';
 import { findOrCreateCategory } from './categoryService';
 import { getAcceptedSharedCropIds, getOwnedSharedCropIds } from './cropShareService';
 
@@ -9,6 +10,7 @@ const JOIN_TABLE = 'income_expenses';
 const INCOME_SELECT = `
   id,
   user_id,
+  created_at,
   income_date,
   sub_total,
   detail,
@@ -19,9 +21,78 @@ const INCOME_SELECT = `
   total,
   amount,
   categories ( name ),
-  income_expenses ( expenses ( id, expense_date, amount, detail, categories (name) ) ),
+  income_expenses ( expenses ( id, user_id, crop_id, expense_date, amount, cost, total, unit, detail, source_income_id, categories (name) ) ),
   profiles!user_id (display_name,avatar_url)
 `;
+
+const EXPENSES_TABLE = 'expenses';
+
+/**
+ * Insert one expense per enabled deduction of a sale, tagged with source_income_id,
+ * and return their ids so they can be linked to the income.
+ */
+const createDeductionExpenses = async (
+  userId: string,
+  incomeId: string,
+  formData: IncomeFormData,
+): Promise<string[]> => {
+  const active = (formData.deductions || []).filter(
+    (d: Deduction) => d.name.trim() && deductionTotal(d, formData.amount) > 0,
+  );
+  if (active.length === 0) return [];
+
+  const rows = await Promise.all(
+    active.map(async (d) => {
+      const category = await findOrCreateCategory(d.name.trim(), 'expense');
+      const lump = d.mode === 'lump';
+      return {
+        user_id: userId,
+        crop_id: formData.crop_id,
+        expense_date: formData.income_date,
+        category_id: category?.id,
+        cost: d.rate,
+        amount: lump ? 1 : formData.amount,
+        total: deductionTotal(d, formData.amount),
+        unit: lump ? null : formData.unit || 'unit',
+        detail: formData.detail || null,
+        source_income_id: incomeId,
+      };
+    }),
+  );
+
+  const { data, error } = await supabase.from(EXPENSES_TABLE).insert(rows).select('id');
+  if (error) throw error;
+  return (data ?? []).map((r: { id: string }) => r.id);
+};
+
+/** Remove the deduction expenses auto-created for an income (join rows first). */
+const deleteDeductionExpenses = async (incomeId: string) => {
+  const { data: autoRows, error: findError } = await supabase
+    .from(EXPENSES_TABLE)
+    .select('id')
+    .eq('source_income_id', incomeId);
+  if (findError) throw findError;
+  const ids = (autoRows ?? []).map((r: { id: string }) => r.id);
+  if (ids.length === 0) return;
+
+  const { error: unlinkError } = await supabase.from(JOIN_TABLE).delete().in('expense_id', ids);
+  if (unlinkError) throw unlinkError;
+
+  const { error: deleteError } = await supabase.from(EXPENSES_TABLE).delete().in('id', ids);
+  if (deleteError) throw deleteError;
+};
+
+const linkExpenses = async (userId: string, incomeId: string, expenseIds: string[]) => {
+  const unique = [...new Set(expenseIds)];
+  if (unique.length === 0) return;
+  const links = unique.map((expenseId) => ({
+    income_id: incomeId,
+    expense_id: expenseId,
+    user_id: userId,
+  }));
+  const { error } = await supabase.from(JOIN_TABLE).insert(links);
+  if (error) throw error;
+};
 
 const mapIncomeRow = (el: any) => ({
   ...el,
@@ -106,17 +177,9 @@ export const createIncome = async (formData: IncomeFormData) => {
 
   if (incomeError) throw incomeError;
 
-  // 4. If there are linked expenses, insert them into the join table
-  if (formData.linked_expense_ids && formData.linked_expense_ids.length > 0) {
-    const links = formData.linked_expense_ids.map(expenseId => ({
-      income_id: newIncome.id,
-      expense_id: expenseId,
-      user_id: userId,
-    }));
-
-    const { error: linkError } = await supabase.from(JOIN_TABLE).insert(links);
-    if (linkError) throw linkError;
-  }
+  // 4. Auto-create deduction expenses (e.g. harvest service) and link them with any manually linked expenses
+  const deductionIds = await createDeductionExpenses(userId, newIncome.id, formData);
+  await linkExpenses(userId, newIncome.id, [...(formData.linked_expense_ids || []), ...deductionIds]);
 
   return newIncome;
 };
@@ -163,34 +226,22 @@ export const updateIncome = async (id: string, formData: IncomeFormData) => {
 
   if (incomeError) throw incomeError;
 
-  // 4. Handle linked expenses - remove existing links and add new ones
-  if (formData.linked_expense_ids !== undefined) {
-    // Remove existing links
-    const { error: deleteError } = await supabase
-      .from(JOIN_TABLE)
-      .delete()
-      .eq('income_id', id);
+  // 4. Rebuild links: drop all links, recreate the deduction expenses, relink manual + deductions
+  const { error: unlinkError } = await supabase.from(JOIN_TABLE).delete().eq('income_id', id);
+  if (unlinkError) throw unlinkError;
 
-    if (deleteError) throw deleteError;
-
-    // Add new links if any
-    if (formData.linked_expense_ids.length > 0) {
-      const links = formData.linked_expense_ids.map(expenseId => ({
-        income_id: id,
-        expense_id: expenseId,
-        user_id: userId,
-      }));
-
-      const { error: linkError } = await supabase.from(JOIN_TABLE).insert(links);
-      if (linkError) throw linkError;
-    }
-  }
+  await deleteDeductionExpenses(id);
+  const deductionIds = await createDeductionExpenses(userId, id, formData);
+  await linkExpenses(userId, id, [...(formData.linked_expense_ids || []), ...deductionIds]);
 
   return updatedIncome;
 };
 
 export const deleteIncome = async (id: string) => {
-  // Deleting the income record will cascade and delete the join table entries
+  // Remove deduction expenses auto-created for this sale; manually linked expenses are kept
+  await deleteDeductionExpenses(id);
+
+  // Deleting the income record will cascade and delete the remaining join table entries
   const { error } = await supabase
     .from(INCOME_TABLE)
     .delete()

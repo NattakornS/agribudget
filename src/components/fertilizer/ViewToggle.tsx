@@ -25,11 +25,13 @@ export const ViewToggle = ({ view, onViewChange }: ViewToggleProps) => {
           variant={view === value ? "default" : "ghost"}
           size="sm"
           onClick={() => onViewChange(value)}
-          className="w-full justify-start"
+          className="w-full justify-center px-2 sm:justify-start sm:px-3"
           aria-pressed={view === value}
+          aria-label={t(labelKey)}
+          title={t(labelKey)}
         >
-          <Icon className="h-4 w-4 mr-2" />
-          {t(labelKey)}
+          <Icon className="h-4 w-4 sm:mr-2" />
+          <span className="hidden sm:inline">{t(labelKey)}</span>
         </Button>
       ))}
     </div>

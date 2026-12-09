@@ -1,5 +1,5 @@
 import CategoryFilter from '@/components/CategoryFilter';
-import ExpenseAddDialogNew from '@/components/ExpenseAddDialogNew';
+import QuickExpenseDialog from '@/components/QuickExpenseDialog';
 import FloatingActionButton from '@/components/FloatingActionButton';
 import PageNavHeader from '@/components/PageNavHeader';
 import RecordList from '@/components/RecordList';
@@ -11,10 +11,8 @@ import { useYearFilter } from '@/contexts/YearFilterContext';
 import { createExpense, deleteExpense, getExpenses, updateExpense } from '@/services/expenseService';
 import type { Expense, ExpenseFormData } from '@/types';
 import UserAvatar from '@/components/UserAvatar';
-import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { z } from 'zod';
+import { useNavigate } from 'react-router-dom';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -22,20 +20,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AlertCircle, Calendar } from 'lucide-react';
 import { getUserProfiles, type UserProfile } from '@/services/profileService';
 
-const getExpenseSchema = (t: (key: string) => string) => z.object({
-  crop_id: z.string().min(1, t('pleaseSelectCrop')),
-  cost: z.number().positive(t('costMustBePositive')),
-  unit: z.string().optional(),
-  amount: z.number().positive(t('amountMustBePositive')),
-  total: z.number().positive(t('totalMustBePositive')),
-  expense_date: z.string().min(1, t('dateRequired')),
-  category_name: z.string().min(1, t('categoryRequired')),
-  detail: z.string().optional(),
-});
-
 const ExpensePage = () => {
   const { t } = useLanguage();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const { selectedCropId, crops: contextCrops, selectedCrop } = useCropFilter();
   const crops = contextCrops;
@@ -47,29 +35,6 @@ const ExpensePage = () => {
   const [userProfiles, setUserProfiles] = useState<Map<string, UserProfile>>(new Map());
 
   const { selectedYear, isAllYears } = useYearFilter();
-
-  const defaultValues: ExpenseFormData = {
-    expense_date: new Date().toISOString().split('T')[0],
-    cost: 0,
-    unit: '',
-    amount: 0,
-    total: 0,
-    crop_id: '',
-    category_name: '',
-    detail: ''
-  };
-
-  const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<ExpenseFormData>({
-    resolver: zodResolver(getExpenseSchema(t)),
-    defaultValues
-  });
-
-  const [isManualTotal, setIsManualTotal] = useState(false);
-
-  // Watch cost and amount for automatic calculation
-  const watchedCost = watch('cost');
-  const watchedAmount = watch('amount');
-
 
   // Extract unique categories from expenses
   const expenseCategories = useMemo(() => {
@@ -93,14 +58,6 @@ const ExpensePage = () => {
       return matchesYear && matchesCrop && matchesCategory;
     });
   }, [expenses, selectedCropId, selectedYear, isAllYears, selectedCategory]);
-
-  // Auto-calculate total when cost or amount changes, unless manually overridden
-  useEffect(() => {
-    if (!isManualTotal && watchedCost && watchedAmount) {
-      const calculatedTotal = watchedCost * watchedAmount;
-      setValue('total', calculatedTotal);
-    }
-  }, [watchedCost, watchedAmount, isManualTotal, setValue]);
 
   const refreshExpenses = async () => {
     try {
@@ -130,27 +87,23 @@ const ExpensePage = () => {
     fetchData();
   }, []);
 
-  const handleAddExpense = async (data: ExpenseFormData) => {
-    try {
-      await createExpense(data);
-      await refreshExpenses();
-      setIsModalOpen(false);
-      reset(defaultValues);
-    } catch (err: any) {
-      setError(err.message);
-    }
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setSelectedExpense(null);
   };
 
-  const handleUpdateExpense = async (data: ExpenseFormData) => {
-    if (!selectedExpense) return;
+  const handleSubmitExpense = async (data: ExpenseFormData) => {
     try {
-      await updateExpense(selectedExpense.id, data);
+      if (selectedExpense) {
+        await updateExpense(selectedExpense.id, data);
+      } else {
+        await createExpense(data);
+      }
       await refreshExpenses();
-      setIsModalOpen(false);
-      setSelectedExpense(null);
-      reset(defaultValues);
-    } catch (err: any) {
-      setError(err.message);
+      setError(null);
+      closeModal();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -172,29 +125,20 @@ const ExpensePage = () => {
     if (expense) {
       // Only the record owner can edit; other users' records are skipped
       if (expense.user_id && user?.id && expense.user_id !== user.id) return;
-      console.log(expense);
-      
+      // Deductions created from a sale are edited through that sale to keep both in sync
+      if (expense.source_income_id) {
+        if (window.confirm(`${t('quick.autoExpenseHint')}\n\n${t('quick.openSale')}?`)) {
+          navigate('/income', { state: { openIncomeId: expense.source_income_id } });
+        }
+        return;
+      }
       setSelectedExpense(expense);
-      setValue('crop_id', expense.crop_id);
-      setValue('cost', expense.cost); // We don't have cost stored in Expense, so default to 0
-      setValue('unit', expense.unit ||'');
-      setValue('amount', expense.amount); // Default amount
-      setValue('total', expense.total); // Use existing amount as total
-      setValue('expense_date', expense.expense_date.split('T')[0]);
-      setValue('category_name', expense.categories?.name || '');
-      setValue('detail', expense.detail || '');
-      setIsManualTotal(true); // When editing, assume total was manually set
     } else {
       setSelectedExpense(null);
-      setIsManualTotal(false);
-      reset({
-        ...defaultValues,
-        crop_id: selectedCropId || ""
-      });
     }
     setIsModalOpen(true);
   };
-  
+
   // const handleDeleteWrapper = async () => {
   //   try {
   //     await handleDeleteExpense();
@@ -227,6 +171,11 @@ const ExpensePage = () => {
           <Badge variant="secondary">
             {expense.crops?.name || t('noCrop')}
           </Badge>
+          {expense.source_income_id && (
+            <Badge variant="outline" className="border-green-600/40 text-green-700 dark:text-green-400">
+              {t('quick.autoFromSale')}
+            </Badge>
+          )}
         </div>
         <div className="flex items-center gap-1 text-sm text-muted-foreground mb-1">
           <Calendar className="h-3 w-3" />
@@ -290,7 +239,7 @@ const ExpensePage = () => {
       )}
 
       {/* Category Filter */}
-      <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-sm">
+      <div className="sticky -top-4 z-10 -mx-4 px-4 py-2 bg-background/95 backdrop-blur-sm border-b">
         <CategoryFilter
           categories={expenseCategories}
           selectedCategory={selectedCategory}
@@ -330,32 +279,15 @@ const ExpensePage = () => {
 
       <FloatingActionButton onClick={() => handleOpenModal()} />
 
-      <ExpenseAddDialogNew
+      <QuickExpenseDialog
         isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setSelectedExpense(null);
-          setIsManualTotal(false);
-          reset(defaultValues);
-        }}
-        onSave={handleSubmit((data: ExpenseFormData) => {
-          if (selectedExpense) {
-            return handleUpdateExpense(data);
-          }
-          return handleAddExpense(data);
-        })}
-        onDelete={selectedExpense ? () => {
-          void handleDeleteExpense();
-        } : () => {}}
-        title={selectedExpense ? t('editExpense') : t('addExpense')}
+        onClose={closeModal}
+        onSubmit={handleSubmitExpense}
+        onDelete={() => void handleDeleteExpense()}
         crops={crops}
-        register={register}
-        watch={watch}
-        setValue={setValue}
-        errors={errors}
-        isManualTotal={isManualTotal}
-        setIsManualTotal={setIsManualTotal}
-        showDelete={!!selectedExpense}
+        expenses={expenses}
+        editing={selectedExpense}
+        defaultCropId={selectedCropId}
       />
     </div>
   );

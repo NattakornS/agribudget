@@ -1,22 +1,12 @@
 import CategoryFilter from "@/components/CategoryFilter";
-import EditModal from "@/components/EditModal";
 import FloatingActionButton from "@/components/FloatingActionButton";
-import LinkedExpenseSelector from "@/components/LinkedExpenseSelector";
 import PageNavHeader from "@/components/PageNavHeader";
+import QuickSaleDialog from "@/components/QuickSaleDialog";
 import RecordList from "@/components/RecordList";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import { useCropFilter } from "@/contexts/CropFilterContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -30,29 +20,14 @@ import {
 } from "@/services/incomeService";
 import type { Expense, Income, IncomeFormData } from "@/types";
 import UserAvatar from "@/components/UserAvatar";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { formatBaht, isAutoExpenseOf } from "@/lib/quickDefaults";
 import { AlertCircle, Calendar, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
-import { z } from "zod";
-
-// schema will be created inside component to allow translated error messages
+import { useLocation, useNavigate } from "react-router-dom";
 
 const IncomePage = () => {
   const { t } = useLanguage();
   const { user } = useAuth();
-  const incomeSchema = z.object({
-    crop_id: z.string().min(1, t("pleaseSelectCrop")),
-    price: z.number().positive(t("priceMustBePositive")),
-    unit: z.string().optional(),
-    amount: z.number().positive(t("amountMustBePositive")),
-    sub_total: z.number(),
-    total: z.number(),
-    income_date: z.string().min(1, t("dateRequired")),
-    category_name: z.string().min(1, t("categoryRequired")),
-    detail: z.string().optional(),
-    linked_expense_ids: z.array(z.string()),
-  });
   const [incomeList, setIncomeList] = useState<Income[]>([]);
   const { selectedCropId, crops: contextCrops, selectedCrop } = useCropFilter();
   const crops = contextCrops;
@@ -61,50 +36,9 @@ const IncomePage = () => {
   const [error, setError] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedIncome, setSelectedIncome] = useState<Income | null>(null);
-  const [selectedExpenseIds, setSelectedExpenseIds] = useState<string[]>([]);
   const [selectedCategory, setSelectedCategory] = useState(t('all'));
 
   const { selectedYear, isAllYears } = useYearFilter();
-
-  const defaultValues: IncomeFormData = {
-    income_date: new Date().toISOString().split("T")[0],
-    price: 0,
-    unit: "",
-    amount: 0,
-    sub_total: 0,
-    total: 0,
-    crop_id: "",
-    category_name: "",
-    detail: "",
-    linked_expense_ids: [],
-  };
-
-  const {
-    register,
-    handleSubmit,
-    reset,
-    setValue,
-    watch,
-    formState: { errors },
-  } = useForm<IncomeFormData>({
-    resolver: zodResolver(incomeSchema),
-    defaultValues,
-  });
-
-  const [isManualSubTotal, setIsManualSubTotal] = useState(false);
-
-  // Watch price and amount for automatic calculation
-  const watchedPrice = watch("price");
-  const watchedAmount = watch("amount");
-  const watchedSubTotal = watch("sub_total");
-
-  // Calculate total expenses of selected expenses
-  const selectedExpensesTotal = expenses
-    .filter((expense) => selectedExpenseIds.includes(expense.id))
-    .reduce((sum, expense) => sum + expense.total, 0);
-
-  // Calculate net total (sub_total - selected expenses total)
-  const total = watchedSubTotal - selectedExpensesTotal;
 
   // Extract unique categories from income
   const incomeCategories = useMemo(() => {
@@ -126,14 +60,6 @@ const IncomePage = () => {
       return matchesYear && matchesCrop && matchesCategory;
     });
   }, [incomeList, selectedCropId, selectedYear, isAllYears, selectedCategory]);
-
-  // Auto-calculate sub_total when price or amount changes, unless manually overridden
-  useEffect(() => {
-    if (!isManualSubTotal && watchedPrice && watchedAmount) {
-      const calculatedSubTotal = watchedPrice * watchedAmount;
-      setValue("sub_total", calculatedSubTotal);
-    }
-  }, [watchedPrice, watchedAmount, isManualSubTotal, setValue]);
 
   const refreshIncome = async () => {
     try {
@@ -170,85 +96,61 @@ const IncomePage = () => {
     fetchData();
   }, []);
 
-  const handleAddIncome = async (data: IncomeFormData) => {
-    try {
-      const formDataWithExpenses = {
-        ...data,
-        linked_expense_ids: selectedExpenseIds,
-        total,
-      };
-      await createIncome(formDataWithExpenses);
-      await refreshIncome();
-      setIsModalOpen(false);
-      setSelectedExpenseIds([]);
-      reset(defaultValues);
-    } catch (err: any) {
-      setError(err.message);
-    }
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setSelectedIncome(null);
   };
 
-  const handleUpdateIncome = async (data: IncomeFormData) => {
-    if (!selectedIncome) return;
+  const handleSubmitSale = async (data: IncomeFormData) => {
     try {
-      const formDataWithExpenses = {
-        ...data,
-        linked_expense_ids: selectedExpenseIds,
-        total,
-      };
-      await updateIncome(selectedIncome.id, formDataWithExpenses);
-      await refreshIncome();
-      setIsModalOpen(false);
-      setSelectedIncome(null);
-      setSelectedExpenseIds([]);
-      reset(defaultValues);
-    } catch (err: any) {
-      setError(err.message);
+      if (selectedIncome) {
+        await updateIncome(selectedIncome.id, data);
+      } else {
+        await createIncome(data);
+      }
+      // Deductions are saved as expenses, so refresh both lists
+      await Promise.all([refreshIncome(), refreshExpenses()]);
+      setError(null);
+      closeModal();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
     }
   };
 
   const handleDeleteIncome = async () => {
     if (!selectedIncome) return;
-    if (window.confirm("Are you sure you want to delete this income record?")) {
+    if (window.confirm(t("quick.confirmDeleteSale"))) {
       try {
         await deleteIncome(selectedIncome.id);
-        await refreshIncome();
-        setIsModalOpen(false);
-        setSelectedIncome(null);
-        setSelectedExpenseIds([]);
+        await Promise.all([refreshIncome(), refreshExpenses()]);
+        closeModal();
       } catch (err: any) {
         setError(err.message);
       }
     }
   };
 
+  // Opened from an auto-created expense on the Expense page: jump straight into that sale
+  const location = useLocation();
+  const navigate = useNavigate();
+  const openIncomeId = (location.state as { openIncomeId?: string } | null)?.openIncomeId;
+  useEffect(() => {
+    if (loading || !openIncomeId) return;
+    const target = incomeList.find((i) => i.id === openIncomeId);
+    if (target) {
+      setSelectedIncome(target);
+      setIsModalOpen(true);
+    }
+    navigate(location.pathname, { replace: true, state: null });
+  }, [loading, openIncomeId, incomeList, navigate, location.pathname]);
+
   const handleOpenModal = (income?: Income) => {
     if (income) {
       // Only the record owner can edit; other users' records are skipped
       if (income.user_id && user?.id && income.user_id !== user.id) return;
-      console.log(income);
-
       setSelectedIncome(income);
-      setValue("crop_id", income.crop_id);
-      setValue("price", income.price); // We don't have price stored in Income, so default to 0
-      setValue("unit", income.unit || "");
-      setValue("amount", income.amount); // Default amount
-      setValue("sub_total", income.sub_total);
-      setValue("total", income.total);
-      setValue("income_date", income.income_date.split("T")[0]);
-      setValue("category_name", income.categories?.name || "");
-      setValue("detail", income.detail || "");
-      // Set linked expenses if available
-      const linkedExpenseIds = income.expenses?.map((exp) => exp.id) || [];
-      setSelectedExpenseIds(linkedExpenseIds);
-      setIsManualSubTotal(true); // When editing, assume sub_total was manually set
     } else {
       setSelectedIncome(null);
-      setSelectedExpenseIds([]);
-      setIsManualSubTotal(false);
-      reset({
-        ...defaultValues,
-        crop_id: selectedCropId || ""
-      });
     }
     setIsModalOpen(true);
   };
@@ -264,7 +166,9 @@ const IncomePage = () => {
   // };
 
   const renderIncomeItem = (income: Income) => {
-    const linkedExpenses = getLinkedExpenses(income);
+    const linkedExpenses = getLinkedExpenses(income).filter(Boolean);
+    const autoDeductions = linkedExpenses.filter((exp) => isAutoExpenseOf(exp, income.id));
+    const manualLinked = linkedExpenses.filter((exp) => !isAutoExpenseOf(exp, income.id));
     const isOwn = user?.id === income.user_id;
     const displayName =
       income.profiles?.display_name ||
@@ -296,12 +200,24 @@ const IncomePage = () => {
               {income.detail}
             </p>
           )}
-          {linkedExpenses.length > 0 && (
+          {income.amount > 0 && (
+            <div className="text-xs text-muted-foreground tabular-nums">
+              {formatBaht(income.amount)} {income.unit || ""} × ฿{formatBaht(income.price)} = ฿
+              {formatBaht(income.sub_total)}
+            </div>
+          )}
+          {autoDeductions.length > 0 && (
+            <div className="text-xs text-red-600">
+              {t("quick.deducted")}{" "}
+              {autoDeductions
+                .map((exp) => `${exp.categories?.name ?? ""} ฿${formatBaht(Number(exp.total) || 0)}`)
+                .join(", ")}
+            </div>
+          )}
+          {manualLinked.length > 0 && (
             <div className="text-xs text-muted-foreground">
-              {t('linkedTo')} {linkedExpenses.length} {t('items')} ฿
-              {linkedExpenses
-                .reduce((sum, exp) => sum + exp.amount, 0)
-                .toLocaleString("en-US")}
+              {t('linkedTo')} {manualLinked.length} {t('items')} ฿
+              {formatBaht(manualLinked.reduce((sum, exp) => sum + (Number(exp.total) || 0), 0))}
             </div>
           )}
         </div>
@@ -364,7 +280,7 @@ const IncomePage = () => {
       )}
 
       {/* Category Filter */}
-      <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-sm">
+      <div className="sticky -top-4 z-10 -mx-4 px-4 py-2 bg-background/95 backdrop-blur-sm border-b">
         <CategoryFilter
           categories={incomeCategories}
           selectedCategory={selectedCategory}
@@ -409,213 +325,18 @@ const IncomePage = () => {
 
       <FloatingActionButton onClick={() => handleOpenModal()} />
 
-      <EditModal
+      <QuickSaleDialog
         isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setSelectedIncome(null);
-          setSelectedExpenseIds([]);
-          setIsManualSubTotal(false);
-          reset(defaultValues);
-        }}
-        onSave={handleSubmit((data: IncomeFormData) => {
-          console.log(data);
-          if (selectedIncome) {
-            return handleUpdateIncome(data);
-          }
-
-          return handleAddIncome(data);
-        })}
-        onDelete={
-          selectedIncome
-            ? () => {
-                void handleDeleteIncome();
-              }
-            : () => {}
-        }
-        showDelete={!!selectedIncome}
-        title={selectedIncome ? t('editIncome') : t('addIncome')}
-      >
-        <div className="space-y-4">
-          <div>
-            <label className="text-sm font-medium">{t('selectCrop')} *</label>
-            <Select
-              value={watch("crop_id")}
-              onValueChange={(value) => setValue("crop_id", value)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder={t("selectCrop")} />
-              </SelectTrigger>
-              <SelectContent>
-                {crops.map((crop) => (
-                  <SelectItem key={crop.id} value={crop.id}>
-                    {crop.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {errors.crop_id && (
-              <p className="text-sm text-destructive mt-1">
-                {errors.crop_id.message}
-              </p>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="text-sm font-medium">{t('priceUnit')} *</label>
-              <Input
-                type="number"
-                step="0.01"
-                placeholder={t("enterPrice")}
-                {...register("price", { valueAsNumber: true })}
-              />
-              {errors.price && (
-                <p className="text-sm text-destructive mt-1">
-                  {errors.price.message}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label className="text-sm font-medium">{t('amount')} *</label>
-              <Input
-                type="number"
-                step="0.01"
-                placeholder={t("enterAmount")}
-                {...register("amount", { valueAsNumber: true })}
-              />
-              {errors.amount && (
-                <p className="text-sm text-destructive mt-1">
-                  {errors.amount.message}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <label className="text-sm font-medium">{t('unitOptional')}</label>
-            <Input
-              type="text"
-              placeholder={t("enterUnit")}
-              {...register("unit")}
-            />
-          </div>
-
-          <div>
-              <div className="flex items-center justify-between mb-1">
-              <label className="text-sm font-medium">{t("subTotal")} *</label>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground">
-                  {!isManualSubTotal && watchedPrice && watchedAmount
-                    ? `${t("auto")} : ${watchedPrice} × ${watchedAmount} = ${(
-                        watchedPrice * watchedAmount
-                      ).toLocaleString("en-US")}`
-                    : t("manualEntry")}
-                </span>
-                {isManualSubTotal && watchedPrice && watchedAmount && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsManualSubTotal(false);
-                      setValue("sub_total", watchedPrice * watchedAmount);
-                    }}
-                    className="text-xs text-primary hover:underline"
-                  >
-                    {t("resetToAuto")}
-                  </button>
-                )}
-              </div>
-            </div>
-            <Input
-              type="number"
-              step="0.01"
-              placeholder={t("enterTotal")}
-              {...register("sub_total", {
-                valueAsNumber: true,
-                onChange: () => setIsManualSubTotal(true),
-              })}
-            />
-            {errors.sub_total && (
-              <p className="text-sm text-destructive mt-1">
-                {errors.sub_total.message}
-              </p>
-            )}
-          </div>
-
-          {/* Total Field */}
-          {(watchedSubTotal > 0 || selectedExpenseIds.length > 0) && (
-            <div className="bg-muted/50 p-3 rounded-lg">
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span>{t("subTotal")}:</span>
-                  <span className="font-medium">
-                    ฿{watchedSubTotal.toLocaleString("en-US")}
-                  </span>
-                </div>
-                {selectedExpenseIds.length > 0 && (
-                  <div className="flex justify-between text-red-600">
-                    <span>{`${t("linkedExpenses")} (${selectedExpenseIds.length}):`}</span>
-                    <span className="font-medium">
-                      -฿{selectedExpensesTotal.toLocaleString("en-US")}
-                    </span>
-                  </div>
-                )}
-                <div className="flex justify-between font-semibold text-base border-t pt-2">
-                  <span>{t("netTotal")}:</span>
-                  <span
-                    className={total >= 0 ? "text-green-600" : "text-red-600"}
-                  >
-                    ฿{total.toLocaleString("en-US")}
-                  </span>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label className="text-sm font-medium">{t("date")} *</label>
-            <Input type="date" {...register("income_date")} />
-            {errors.income_date && (
-              <p className="text-sm text-destructive mt-1">
-                {errors.income_date.message}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="text-sm font-medium">{t("category")} *</label>
-            <Input
-              type="text"
-              placeholder={t("enterCategory")}
-              {...register("category_name")}
-            />
-            {errors.category_name && (
-              <p className="text-sm text-destructive mt-1">
-                {errors.category_name.message}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="text-sm font-medium">{t("detailsOptional")}</label>
-            <Textarea
-              placeholder={t("addDetails")}
-              {...register("detail")}
-              rows={3}
-            />
-          </div>
-
-          {/* Linked Expenses */}
-          <LinkedExpenseSelector
-            expenses={expenses}
-            selectedExpenseIds={selectedExpenseIds}
-            onSelectionChange={setSelectedExpenseIds}
-            crops={crops}
-            onExpenseAdded={()=>refreshExpenses()}
-          />
-        </div>
-      </EditModal>
+        onClose={closeModal}
+        onSubmit={handleSubmitSale}
+        onDelete={() => void handleDeleteIncome()}
+        onExpenseAdded={() => void refreshExpenses()}
+        crops={crops}
+        incomes={incomeList}
+        expenses={expenses}
+        editing={selectedIncome}
+        defaultCropId={selectedCropId}
+      />
     </div>
   );
 };
