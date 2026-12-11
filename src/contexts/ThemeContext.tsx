@@ -10,6 +10,18 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+// Solid equivalent of the header's glass (--card over --background + the amber --glow) in index.css.
+// The browser/PWA status bar can't be translucent, so keep these in step if those tokens change.
+// Also set in index.html and public/manifest.json.
+const HEADER_COLOR = { light: '#fefcf8', dark: '#1d1812' } as const;
+
+/** Point every theme-color meta at the app's theme, which can differ from the OS one. */
+const syncThemeColor = (resolved: 'light' | 'dark') => {
+  document
+    .querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
+    .forEach((meta) => meta.setAttribute('content', HEADER_COLOR[resolved]));
+};
+
 export const useTheme = () => {
   const context = useContext(ThemeContext);
   if (context === undefined) {
@@ -78,6 +90,11 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
       return () => mediaQuery.removeEventListener('change', handleChange);
     }
   }, [theme]);
+
+  // Status bar follows the in-app theme (incl. a forced Light/Dark that differs from the OS).
+  useEffect(() => {
+    syncThemeColor(resolvedTheme);
+  }, [resolvedTheme]);
 
   const value: ThemeContextType = {
     theme,
