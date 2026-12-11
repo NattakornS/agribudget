@@ -77,7 +77,9 @@ const FertilizerPlannerPage = () => {
   const [viewMode, setViewMode] = useState<PlannerView>("list");
 
   const { selectedCropId,selectedCrop } = useCropFilter();
-  const { selectedYear, isAllYears, refreshYears } = useYearFilter();
+  const { period, range, inPeriod, refreshYears } = useYearFilter();
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
   const defaultValues = {
     plan_date: new Date().toISOString().split("T")[0],
@@ -105,14 +107,12 @@ const FertilizerPlannerPage = () => {
 
   // Filter plans based on year
   const filteredPlans = useMemo(() => {
-    if (isAllYears) return plans;
     return plans.filter((plan) => {
-      const planYear = new Date(plan.plan_date).getFullYear();
-      const matchesYear = planYear === selectedYear;
+      const matchesPeriod = inPeriod(plan.plan_date);
       const matchesCrop = !selectedCropId || plan.crop_id === selectedCropId;
-      return matchesYear && matchesCrop;
+      return matchesPeriod && matchesCrop;
     });
-  }, [plans, selectedYear, isAllYears, selectedCropId]);
+  }, [plans, inPeriod, selectedCropId]);
 
   const refreshPlans = async () => {
     try {
@@ -468,12 +468,13 @@ const FertilizerPlannerPage = () => {
           />
         ) : viewMode === "calendar" ? (
           <CalendarView
-            key={isAllYears ? "all" : selectedYear}
+            key={period}
             plans={filteredPlans}
+            // Open on this month when it's inside the period, else on the period's first month
             initialMonth={
-              isAllYears || selectedYear === new Date().getFullYear()
+              !range || (todayIso >= range.start && todayIso <= range.end)
                 ? undefined
-                : new Date(selectedYear, 0, 1)
+                : new Date(`${range.start}T00:00:00`)
             }
             onPlanClick={(plan) => handleOpenModal(plan)}
             onAddPlan={(date) => handleOpenModal(undefined, date)}

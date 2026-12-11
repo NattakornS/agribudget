@@ -274,6 +274,16 @@ const translations: Record<string, any> = {
       tooLarge: "Photo is too large (max 15 MB)",
       failed: "Could not upload the photo",
     },
+    period: {
+      label: "Period",
+      recent: "Recent",
+      years: "Years",
+      m1: "This month",
+      m3: "Last 3 months",
+      m6: "Last 6 months",
+      m12: "Last 12 months",
+      m36: "Last 3 years",
+    },
     cropsPage: {
       title: "Crops",
       subtitle: "your fields on the map",
@@ -663,6 +673,16 @@ const translations: Record<string, any> = {
       notImage: "กรุณาเลือกไฟล์รูปภาพ",
       tooLarge: "รูปใหญ่เกินไป (สูงสุด 15 MB)",
       failed: "อัปโหลดรูปไม่สำเร็จ",
+    },
+    period: {
+      label: "ช่วงเวลา",
+      recent: "ล่าสุด",
+      years: "รายปี",
+      m1: "เดือนนี้",
+      m3: "3 เดือนล่าสุด",
+      m6: "6 เดือนล่าสุด",
+      m12: "12 เดือนล่าสุด",
+      m36: "3 ปีล่าสุด",
     },
     cropsPage: {
       title: "แปลงปลูก",

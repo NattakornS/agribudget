@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCropFilter } from "@/contexts/CropFilterContext";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { useYearFilter } from "@/contexts/YearFilterContext";
+import { periodLabel, useYearFilter } from "@/contexts/YearFilterContext";
 import { cn, formatArea, getDuration } from "@/lib/utils";
 import { getExpenses } from "@/services/expenseService";
 import { getFertilizerPlans } from "@/services/fertilizerService";
@@ -49,7 +49,7 @@ const CropsPage = () => {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
   const { crops, loading, refreshCrops, setSelectedCropId } = useCropFilter();
-  const { selectedYear, isAllYears } = useYearFilter();
+  const { period, inPeriod } = useYearFilter();
   const isDesktop = useMediaQuery("(min-width: 1024px)");
 
   const [income, setIncome] = useState<Income[]>([]);
@@ -108,13 +108,12 @@ const CropsPage = () => {
   }, [crops, filter, query]);
 
   const selected = crops.find((c) => c.id === selectedId) ?? null;
-  const inYear = (d: string) => isAllYears || new Date(d).getFullYear() === selectedYear;
   const detailProps = selected && {
     crop: selected,
-    income: income.filter((i) => i.crop_id === selected.id && inYear(i.income_date)),
-    expenses: expenses.filter((e) => e.crop_id === selected.id && inYear(e.expense_date)),
+    income: income.filter((i) => i.crop_id === selected.id && inPeriod(i.income_date)),
+    expenses: expenses.filter((e) => e.crop_id === selected.id && inPeriod(e.expense_date)),
     plans: plans.filter((p) => p.crop_id === selected.id),
-    periodLabel: isAllYears ? t("cropsPage.allYears") : String(selectedYear),
+    periodLabel: periodLabel(period, t),
     onEdit: () => {
       setEditing(selected);
       setFormOpen(true);

@@ -96,57 +96,45 @@ const DashboardPage = () => {
     fetchData();
   }, []);
 
-  const { selectedYear, isAllYears } = useYearFilter();
+  const { inPeriod } = useYearFilter();
   const { selectedCropId, selectedCrop } = useCropFilter();
 
   // Filter data by year and crop
   const filteredIncome = useMemo(() => {
     let filtered = income;
 
-    if (!isAllYears) {
-      filtered = filtered.filter(
-        (inc) => new Date(inc.income_date).getFullYear() === selectedYear
-      );
-    }
+    filtered = filtered.filter((inc) => inPeriod(inc.income_date));
 
     if (selectedCropId) {
       filtered = filtered.filter((inc) => inc.crop_id === selectedCropId);
     }
 
     return filtered;
-  }, [income, selectedYear, isAllYears, selectedCropId]);
+  }, [income, inPeriod, selectedCropId]);
 
   const filteredExpenses = useMemo(() => {
     let filtered = expenses;
 
-    if (!isAllYears) {
-      filtered = filtered.filter(
-        (exp) => new Date(exp.expense_date).getFullYear() === selectedYear
-      );
-    }
+    filtered = filtered.filter((exp) => inPeriod(exp.expense_date));
 
     if (selectedCropId) {
       filtered = filtered.filter((exp) => exp.crop_id === selectedCropId);
     }
 
     return filtered;
-  }, [expenses, selectedYear, isAllYears, selectedCropId]);
+  }, [expenses, inPeriod, selectedCropId]);
 
   const filteredFertilizerPlans = useMemo(() => {
     let filtered = fertilizerPlan;
     
-    if (!isAllYears) {
-      filtered = filtered.filter(
-        (plan) => new Date(plan.plan_date).getFullYear() === selectedYear
-      );
-    }
+    filtered = filtered.filter((plan) => inPeriod(plan.plan_date));
 
     if (selectedCropId) {
       filtered = filtered.filter((plan) => plan.crop_id === selectedCropId);
     }
 
     return filtered;
-  }, [fertilizerPlan, selectedYear, isAllYears, selectedCropId]);
+  }, [fertilizerPlan, inPeriod, selectedCropId]);
 
   const totalIncome = filteredIncome.reduce((acc, curr) => acc + curr.sub_total, 0);
   const totalExpenses = filteredExpenses.reduce(

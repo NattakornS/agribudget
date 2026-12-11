@@ -39,7 +39,7 @@ const IncomePage = () => {
   const [selectedIncome, setSelectedIncome] = useState<Income | null>(null);
   const [selectedCategory, setSelectedCategory] = useState(t('all'));
 
-  const { selectedYear, isAllYears } = useYearFilter();
+  const { inPeriod } = useYearFilter();
 
   // Extract unique categories from income
   const incomeCategories = useMemo(() => {
@@ -54,13 +54,12 @@ const IncomePage = () => {
   // Filter income list based on selected crop, year, and category
   const filteredIncomeList = useMemo(() => {
     return incomeList.filter((income) => {
-      const incomeYear = new Date(income.income_date).getFullYear();
-      const matchesYear = isAllYears || incomeYear === selectedYear;
+      const matchesYear = inPeriod(income.income_date);
       const matchesCrop = !selectedCropId || income.crop_id === selectedCropId;
       const matchesCategory = selectedCategory === t('all') || income.categories?.name === selectedCategory;
       return matchesYear && matchesCrop && matchesCategory;
     });
-  }, [incomeList, selectedCropId, selectedYear, isAllYears, selectedCategory]);
+  }, [incomeList, selectedCropId, inPeriod, selectedCategory]);
 
   const refreshIncome = async () => {
     try {

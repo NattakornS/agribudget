@@ -33,7 +33,7 @@ const ExpensePage = () => {
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
   const [selectedCategory, setSelectedCategory] = useState(t('all'));
 
-  const { selectedYear, isAllYears } = useYearFilter();
+  const { inPeriod } = useYearFilter();
 
   // Extract unique categories from expenses
   const expenseCategories = useMemo(() => {
@@ -48,13 +48,12 @@ const ExpensePage = () => {
   // Filter expenses list based on selected crop, year, and category
   const filteredExpenses = useMemo(() => {
     return expenses.filter(expense => {
-      const expenseYear = new Date(expense.expense_date).getFullYear();
-      const matchesYear = isAllYears || expenseYear === selectedYear;
+      const matchesYear = inPeriod(expense.expense_date);
       const matchesCrop = !selectedCropId || expense.crop_id === selectedCropId;
       const matchesCategory = selectedCategory === t('all') || expense.categories?.name === selectedCategory;
       return matchesYear && matchesCrop && matchesCategory;
     });
-  }, [expenses, selectedCropId, selectedYear, isAllYears, selectedCategory]);
+  }, [expenses, selectedCropId, inPeriod, selectedCategory]);
 
   const refreshExpenses = async () => {
     try {
