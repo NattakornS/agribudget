@@ -401,3 +401,15 @@ body,
     transition: none;
   }
 }
+
+/* Bottom nav: ring that bursts out of the newly selected tab */
+@keyframes nav-ripple {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}

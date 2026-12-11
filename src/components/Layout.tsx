@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -41,6 +41,15 @@ const useHeaderDirection = (
   }, [host, scroller, enabled, resetKey]);
 };
 
+// Tab order of the bottom nav: pages enter from the side of the tab you tapped.
+const ROUTE_ORDER = ["/", "/income", "/expenses", "/planner", "/profile"];
+
+const PAGE_ENTER = {
+  forward: "slide-in-from-right-8",
+  back: "slide-in-from-left-8",
+  none: "slide-in-from-bottom-4",
+} as const;
+
 const Layout = () => {
   const location = useLocation();
   const isMobile = useIsMobile();
@@ -48,6 +57,21 @@ const Layout = () => {
   const columnRef = useRef<HTMLDivElement>(null);
   useHeaderDirection(columnRef, mainRef, isMobile, location.pathname);
   const showFilters = !["/settings", "/profile", "/crops"].includes(location.pathname);
+
+  // Work out the slide direction when the path changes (React's "adjust state on prop change" pattern).
+  const [prevPath, setPrevPath] = useState(location.pathname);
+  const [direction, setDirection] = useState<keyof typeof PAGE_ENTER>("none");
+  if (location.pathname !== prevPath) {
+    const from = ROUTE_ORDER.indexOf(prevPath);
+    const to = ROUTE_ORDER.indexOf(location.pathname);
+    setPrevPath(location.pathname);
+    setDirection(from < 0 || to < 0 ? "none" : to > from ? "forward" : "back");
+  }
+
+  // Each page starts at the top instead of inheriting the previous page's scroll.
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [location.pathname]);
 
 
   return (
@@ -89,7 +113,16 @@ const Layout = () => {
           >
             {/* Room for the overlaid mobile header */}
             <div aria-hidden className="h-[60px] md:hidden" />
-            <Outlet />
+            {/* Keyed by path so the enter animation replays on every navigation */}
+            <div
+              key={location.pathname}
+              className={cn(
+                "animate-in fade-in duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:animate-none",
+                PAGE_ENTER[direction]
+              )}
+            >
+              <Outlet />
+            </div>
           </main>
         </div>
 
