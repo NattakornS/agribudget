@@ -8,6 +8,7 @@ import DotNumber from "@/components/dashboard/DotNumber";
 import HarvestBars from "@/components/dashboard/HarvestBars";
 import PriceTicks from "@/components/dashboard/PriceTicks";
 import Waveform from "@/components/dashboard/Waveform";
+import WeatherCard from "@/components/dashboard/WeatherCard";
 import { useAuth } from "@/contexts/AuthContext";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -223,6 +224,10 @@ const DashboardPage = () => {
     ? [selectedCrop.name, selectedCrop.location].filter(Boolean).join(" • ")
     : `${t("dash.allCrops")} • ${scopeCrops.length} ${t("dash.crops")}`;
   const dateLabel = new Date().toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" });
+  // Weather for the selected crop, else the first crop pinned on the map.
+  const weatherSpot = [selectedCrop, ...scopeCrops].find(
+    (c) => c?.latitude != null && c?.longitude != null
+  );
 
   if (loading) {
     return (
@@ -468,6 +473,12 @@ const DashboardPage = () => {
           </section>
         </div>
       </div>
+
+      <WeatherCard
+        latitude={weatherSpot?.latitude}
+        longitude={weatherSpot?.longitude}
+        placeName={weatherSpot ? [weatherSpot.name, weatherSpot.location].filter(Boolean).join(" • ") : undefined}
+      />
 
       {/* Existing analysis, restyled by the glass cards */}
       <h2 className="pt-2 text-lg font-semibold">{t("dash.moreInsights")}</h2>
