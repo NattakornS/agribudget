@@ -44,7 +44,7 @@ const CropFilter = () => {
             {sharedCrops.map((crop) => (
               <SelectItem key={crop.id} value={crop.id}>
                 <span className="flex items-center gap-1">
-                  <Share2 className="h-3 w-3 shrink-0" />
+                  {/* <Share2 className="h-3 w-3 shrink-0" /> */}
                   {crop.name}
                 </span>
               </SelectItem>
