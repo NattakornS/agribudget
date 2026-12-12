@@ -14,6 +14,11 @@ const translations: Record<string, any> = {
     editedBy: "Edited by",
     you: "you",
     cropMember: "a crop member",
+    // Record lists
+    yesterday: "Yesterday",
+    searchRecords: "Search note, amount, category…",
+    noMatchingRecords: "No records match your search",
+    noRecordsYet: "No records yet",
     // Profile Page
     profile: "Profile",
     manageAccount: "Manage your account information and preferences",
@@ -418,6 +423,10 @@ const translations: Record<string, any> = {
     editedBy: "แก้ไขโดย",
     you: "คุณ",
     cropMember: "สมาชิกแปลง",
+    yesterday: "เมื่อวาน",
+    searchRecords: "ค้นหา บันทึก จำนวนเงิน หมวดหมู่…",
+    noMatchingRecords: "ไม่พบรายการที่ค้นหา",
+    noRecordsYet: "ยังไม่มีรายการ",
     otherSetting: "ตั้งค่าอื่น",
     fertilizerPlanner: {
       title: "แผนการให้ปุ๋ย",

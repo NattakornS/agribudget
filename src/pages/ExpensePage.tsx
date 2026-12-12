@@ -3,7 +3,8 @@ import { cropImage } from "@/services/cropPhotoService";
 import QuickExpenseDialog from '@/components/QuickExpenseDialog';
 import FloatingActionButton from '@/components/FloatingActionButton';
 import PageNavHeader from '@/components/PageNavHeader';
-import RecordList from '@/components/RecordList';
+import GroupedRecordList from '@/components/GroupedRecordList';
+import RecordFilterBar from '@/components/RecordFilterBar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useCropFilter } from '@/contexts/CropFilterContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -12,13 +13,18 @@ import { useYearFilter } from '@/contexts/YearFilterContext';
 import { createExpense, deleteExpense, getExpenses, updateExpense } from '@/services/expenseService';
 import type { Expense, ExpenseFormData } from '@/types';
 import UserAvatar from '@/components/UserAvatar';
+import RecordRow from '@/components/RecordRow';
+import { formatBaht } from '@/lib/quickDefaults';
+import { matchesSearch } from '@/lib/utils';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertCircle, Calendar } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
+
+const expenseDate = (e: Expense) => e.expense_date;
+const expenseAmount = (e: Expense) => Number(e.total) || 0;
 
 const ExpensePage = () => {
   const { t } = useLanguage();
@@ -32,6 +38,7 @@ const ExpensePage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
   const [selectedCategory, setSelectedCategory] = useState(t('all'));
+  const [search, setSearch] = useState('');
 
   const { inPeriod } = useYearFilter();
 
@@ -51,9 +58,22 @@ const ExpensePage = () => {
       const matchesYear = inPeriod(expense.expense_date);
       const matchesCrop = !selectedCropId || expense.crop_id === selectedCropId;
       const matchesCategory = selectedCategory === t('all') || expense.categories?.name === selectedCategory;
-      return matchesYear && matchesCrop && matchesCategory;
+      return (
+        matchesYear &&
+        matchesCrop &&
+        matchesCategory &&
+        matchesSearch(search, [
+          expense.categories?.name,
+          expense.crops?.name,
+          expense.detail,
+          expense.unit,
+          expense.total,
+          expense.cost,
+          expense.profiles?.display_name,
+        ])
+      );
     });
-  }, [expenses, selectedCropId, inPeriod, selectedCategory]);
+  }, [expenses, selectedCropId, inPeriod, selectedCategory, search]);
 
   const refreshExpenses = async () => {
     try {
@@ -140,55 +160,39 @@ const ExpensePage = () => {
 
   const renderExpenseItem = (expense: Expense) => {
     // Author profile is embedded in the expenses query (profiles join), no extra request
-    const profile = expense.profiles;
     const isOwn = user?.id === expense.user_id;
-    const displayName =
-      profile?.display_name ||
-      (isOwn ? user?.user_metadata?.full_name || user?.email : null);
-    const avatarUrl =
-      profile?.avatar_url ||
-      (isOwn ? user?.user_metadata?.avatar_url : null);
+    const editedByOther = expense.updated_by && expense.updated_by !== expense.user_id;
+    const isLump = Number(expense.amount) === 1 && !expense.unit;
     return (
-    <div className="flex justify-between items-start">
-      <div className="flex-1">
-        <div className="flex items-center gap-2 mb-2">
-          <UserAvatar
-            displayName={displayName}
-            avatarUrl={avatarUrl}
-            size="sm"
-          />
-          <h3 className="font-semibold text-foreground">
-            {expense.categories?.name || t('uncategorized')}
-          </h3>
-          <Badge variant="secondary">
-            {expense.crops?.name || t('noCrop')}
-          </Badge>
-          {expense.source_income_id && (
-            <Badge variant="outline" className="border-green-600/40 text-green-700 dark:text-green-400">
-              {t('quick.autoFromSale')}
-            </Badge>
-          )}
-        </div>
-        <div className="flex items-center gap-1 text-sm text-muted-foreground mb-1">
-          <Calendar className="h-3 w-3" />
-          {new Date(expense.expense_date).toLocaleDateString()}
-        </div>
-        {expense.detail && (
-          <p className="text-sm text-muted-foreground">{expense.detail}</p>
-        )}
-        {expense.updated_by && expense.updated_by !== expense.user_id && (
-          <p className="text-xs text-muted-foreground italic">
-            {t('editedBy')} {expense.updated_by === user?.id ? t('you') : expense.updater?.display_name || t('cropMember')}
-          </p>
-        )}
-      </div>
-      <div className="text-right">
-        <div className="flex items-center gap-1 text-lg font-semibold text-red-600">
-          ฿{expense.total?.toLocaleString('en-US')}
-        </div>
-      </div>
-    </div>
-  );
+      <RecordRow
+        // Only show who recorded it when it isn't you (shared crops)
+        avatar={
+          !isOwn && (
+            <UserAvatar
+              displayName={expense.profiles?.display_name}
+              avatarUrl={expense.profiles?.avatar_url}
+              className="h-5 w-5 text-[10px]"
+            />
+          )
+        }
+        title={expense.categories?.name || t('uncategorized')}
+        amount={`฿${formatBaht(Number(expense.total) || 0)}`}
+        amountClassName="text-red-600"
+        meta={[
+          // The crop is already obvious when the list is filtered to one crop
+          !selectedCropId && (expense.crops?.name || t('noCrop')),
+          !isLump && expense.amount > 0 &&
+            `${formatBaht(expense.amount)} ${expense.unit || ''} × ฿${formatBaht(Number(expense.cost) || 0)}`,
+          expense.source_income_id && (
+            <span className="text-green-700 dark:text-green-400">{t('quick.autoFromSale')}</span>
+          ),
+          editedByOther &&
+            `${t('editedBy')} ${expense.updated_by === user?.id ? t('you') : expense.updater?.display_name || t('cropMember')}`,
+        ]}
+      >
+        {expense.detail && <p className="truncate text-xs text-muted-foreground/80">{expense.detail}</p>}
+      </RecordRow>
+    );
   };
 
   if (loading) {
@@ -235,14 +239,14 @@ const ExpensePage = () => {
         </Alert>
       )}
 
-      {/* Category Filter */}
-      <div className="sticky-under-header sticky z-10 -mx-4 px-4 py-2 bg-background/95 backdrop-blur-sm border-b">
+      {/* Search + category filter */}
+      <RecordFilterBar search={search} onSearchChange={setSearch}>
         <CategoryFilter
           categories={expenseCategories}
           selectedCategory={selectedCategory}
           onCategoryChange={setSelectedCategory}
         />
-      </div>
+      </RecordFilterBar>
 
       {/* Summary Card */}
       <Card>
@@ -268,10 +272,15 @@ const ExpensePage = () => {
       </Card>
 
       {/* Expenses List */}
-      <RecordList
+      <GroupedRecordList
         records={filteredExpenses}
+        getDate={expenseDate}
+        getAmount={expenseAmount}
+        totalPrefix="−"
+        totalClassName="text-red-600"
         onRecordClick={handleOpenModal}
         renderItem={renderExpenseItem}
+        emptyText={search ? t('noMatchingRecords') : t('noRecordsYet')}
       />
 
       <FloatingActionButton onClick={() => handleOpenModal()} />

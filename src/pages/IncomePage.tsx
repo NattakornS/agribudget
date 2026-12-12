@@ -3,9 +3,9 @@ import { cropImage } from "@/services/cropPhotoService";
 import FloatingActionButton from "@/components/FloatingActionButton";
 import PageNavHeader from "@/components/PageNavHeader";
 import QuickSaleDialog from "@/components/QuickSaleDialog";
-import RecordList from "@/components/RecordList";
+import GroupedRecordList from "@/components/GroupedRecordList";
+import RecordFilterBar from "@/components/RecordFilterBar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCropFilter } from "@/contexts/CropFilterContext";
@@ -21,10 +21,15 @@ import {
 } from "@/services/incomeService";
 import type { Expense, Income, IncomeFormData } from "@/types";
 import UserAvatar from "@/components/UserAvatar";
+import RecordRow from "@/components/RecordRow";
+import { matchesSearch } from "@/lib/utils";
 import { formatBaht, isAutoExpenseOf } from "@/lib/quickDefaults";
-import { AlertCircle, Calendar, TrendingUp } from "lucide-react";
+import { AlertCircle, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+
+const incomeDate = (i: Income) => i.income_date;
+const incomeAmount = (i: Income) => Number(i.total) || 0;
 
 const IncomePage = () => {
   const { t } = useLanguage();
@@ -38,6 +43,7 @@ const IncomePage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedIncome, setSelectedIncome] = useState<Income | null>(null);
   const [selectedCategory, setSelectedCategory] = useState(t('all'));
+  const [search, setSearch] = useState('');
 
   const { inPeriod } = useYearFilter();
 
@@ -57,9 +63,24 @@ const IncomePage = () => {
       const matchesYear = inPeriod(income.income_date);
       const matchesCrop = !selectedCropId || income.crop_id === selectedCropId;
       const matchesCategory = selectedCategory === t('all') || income.categories?.name === selectedCategory;
-      return matchesYear && matchesCrop && matchesCategory;
+      return (
+        matchesYear &&
+        matchesCrop &&
+        matchesCategory &&
+        matchesSearch(search, [
+          income.categories?.name,
+          income.crops?.name,
+          income.detail,
+          income.unit,
+          income.total,
+          income.sub_total,
+          income.price,
+          income.amount,
+          income.profiles?.display_name,
+        ])
+      );
     });
-  }, [incomeList, selectedCropId, inPeriod, selectedCategory]);
+  }, [incomeList, selectedCropId, inPeriod, selectedCategory, search]);
 
   const refreshIncome = async () => {
     try {
@@ -161,88 +182,51 @@ const IncomePage = () => {
     setIsModalOpen(true);
   };
 
-  const getLinkedExpenses = (income: Income) => {
-    return income.expenses || [];
-  };
-
-  // const calculateNetIncome = (income: Income) => {
-  //   const linkedExpenses = getLinkedExpenses(income);
-  //   const linkedExpensesTotal = linkedExpenses.reduce((sum, exp) => sum + exp.amount, 0);
-  //   return income.sub_total - linkedExpensesTotal;
-  // };
-
   const renderIncomeItem = (income: Income) => {
-    const linkedExpenses = getLinkedExpenses(income).filter(Boolean);
+    const linkedExpenses = (income.expenses || []).filter(Boolean);
     const autoDeductions = linkedExpenses.filter((exp) => isAutoExpenseOf(exp, income.id));
     const manualLinked = linkedExpenses.filter((exp) => !isAutoExpenseOf(exp, income.id));
+    const manualLinkedSum = manualLinked.reduce((sum, exp) => sum + (Number(exp.total) || 0), 0);
     const isOwn = user?.id === income.user_id;
-    const displayName =
-      income.profiles?.display_name ||
-      (isOwn ? user?.user_metadata?.full_name || user?.email : null);
-    const avatarUrl =
-      income.profiles?.avatar_url ||
-      (isOwn ? user?.user_metadata?.avatar_url : null);
-    // const netIncome = calculateNetIncome(income);
+    const editedByOther = income.updated_by && income.updated_by !== income.user_id;
     return (
-      <div className="flex justify-between items-start">
-        <div className="flex-1">
-          <div className="flex items-center gap-2 mb-2">
+      <RecordRow
+        // Only show who recorded it when it isn't you (shared crops)
+        avatar={
+          !isOwn && (
             <UserAvatar
-              displayName={displayName}
-              avatarUrl={avatarUrl}
-              size="sm"
+              displayName={income.profiles?.display_name}
+              avatarUrl={income.profiles?.avatar_url}
+              className="h-5 w-5 text-[10px]"
             />
-            <h3 className="font-semibold text-foreground">
-              {income.categories?.name || "Uncategorized"}
-            </h3>
-            <Badge variant="secondary">{income.crops?.name || "No Crop"}</Badge>
-          </div>
-          <div className="flex items-center gap-1 text-sm text-muted-foreground mb-1">
-            <Calendar className="h-3 w-3" />
-            {new Date(income.income_date).toLocaleDateString()}
-          </div>
-          {income.detail && (
-            <p className="text-sm text-muted-foreground mb-1">
-              {income.detail}
-            </p>
-          )}
-          {income.updated_by && income.updated_by !== income.user_id && (
-            <p className="text-xs text-muted-foreground italic mb-1">
-              {t('editedBy')} {income.updated_by === user?.id ? t('you') : income.updater?.display_name || t('cropMember')}
-            </p>
-          )}
-          {income.amount > 0 && (
-            <div className="text-xs text-muted-foreground tabular-nums">
-              {formatBaht(income.amount)} {income.unit || ""} × ฿{formatBaht(income.price)} = ฿
-              {formatBaht(income.sub_total)}
-            </div>
-          )}
-          {autoDeductions.length > 0 && (
-            <div className="text-xs text-red-600">
-              {t("quick.deducted")}{" "}
-              {autoDeductions
-                .map((exp) => `${exp.categories?.name ?? ""} ฿${formatBaht(Number(exp.total) || 0)}`)
-                .join(", ")}
-            </div>
-          )}
-          {manualLinked.length > 0 && (
-            <div className="text-xs text-muted-foreground">
-              {t('linkedTo')} {manualLinked.length} {t('items')} ฿
-              {formatBaht(manualLinked.reduce((sum, exp) => sum + (Number(exp.total) || 0), 0))}
-            </div>
-          )}
-        </div>
-        <div className="text-right">
-          <div className="flex items-center gap-1 text-lg font-semibold text-green-600 mb-1">
-            ฿{income.total?.toLocaleString("en-US")}
-          </div>
-          {/* {linkedExpenses.length > 0 && (
-            <div className="text-sm text-muted-foreground">
-              Exp: ฿{linkedExpenses.reduce((sum, exp) => sum + exp.amount, 0).toLocaleString('en-US')}
-            </div>
-          )} */}
-        </div>
-      </div>
+          )
+        }
+        title={income.categories?.name || t('uncategorized')}
+        amount={`฿${formatBaht(Number(income.total) || 0)}`}
+        amountClassName="text-green-600"
+        meta={[
+          // The crop is already obvious when the list is filtered to one crop
+          !selectedCropId && (income.crops?.name || t('noCrop')),
+          income.amount > 0 &&
+            `${formatBaht(income.amount)} ${income.unit || ''} × ฿${formatBaht(Number(income.price) || 0)}`,
+          editedByOther &&
+            `${t('editedBy')} ${income.updated_by === user?.id ? t('you') : income.updater?.display_name || t('cropMember')}`,
+        ]}
+      >
+        {(autoDeductions.length > 0 || manualLinked.length > 0) && (
+          <p className="truncate text-xs text-red-600/90">
+            {autoDeductions
+              .map((exp) => `−฿${formatBaht(Number(exp.total) || 0)} ${exp.categories?.name ?? ''}`)
+              .concat(
+                manualLinked.length > 0
+                  ? [`−฿${formatBaht(manualLinkedSum)} ${t('linkedTo')} ${manualLinked.length} ${t('items')}`]
+                  : [],
+              )
+              .join(' · ')}
+          </p>
+        )}
+        {income.detail && <p className="truncate text-xs text-muted-foreground/80">{income.detail}</p>}
+      </RecordRow>
     );
   };
 
@@ -290,14 +274,14 @@ const IncomePage = () => {
         </Alert>
       )}
 
-      {/* Category Filter */}
-      <div className="sticky-under-header sticky z-10 -mx-4 px-4 py-2 bg-background/95 backdrop-blur-sm border-b">
+      {/* Search + category filter */}
+      <RecordFilterBar search={search} onSearchChange={setSearch}>
         <CategoryFilter
           categories={incomeCategories}
           selectedCategory={selectedCategory}
           onCategoryChange={setSelectedCategory}
         />
-      </div>
+      </RecordFilterBar>
 
       {/* Summary Card */}
       <Card>
@@ -328,10 +312,15 @@ const IncomePage = () => {
       </Card>
 
       {/* Income List */}
-      <RecordList
+      <GroupedRecordList
         records={filteredIncomeList}
+        getDate={incomeDate}
+        getAmount={incomeAmount}
+        totalPrefix="+"
+        totalClassName="text-green-600"
         onRecordClick={handleOpenModal}
         renderItem={renderIncomeItem}
+        emptyText={search ? t('noMatchingRecords') : t('noRecordsYet')}
       />
 
       <FloatingActionButton onClick={() => handleOpenModal()} />

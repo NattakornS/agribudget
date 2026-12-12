@@ -107,3 +107,34 @@ export function convertFromSqm(area: number, language: string): number {
     return area / 10000; // sqm to hectares
   }
 }
+/** "12 Dec" (adds the year when it isn't the current one). Parses YYYY-MM-DD as a local date. */
+export function formatShortDate(date: string, language: string = 'en'): string {
+  const [y, m, d] = date.split('T')[0].split('-').map(Number);
+  const value = new Date(y, m - 1, d);
+  if (isNaN(value.getTime())) return date;
+  return value.toLocaleDateString(language === 'th' ? 'th-TH' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(y !== new Date().getFullYear() && { year: 'numeric' }),
+  });
+}
+
+/** Local YYYY-MM-DD for a Date (no UTC shift). */
+export function toLocalISODate(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/**
+ * True when every word of the query appears in one of the fields. Numbers match with or
+ * without thousands separators, so "12000", "12,000" and "฿12,000" all find 12000.
+ */
+export function matchesSearch(query: string, fields: (string | number | null | undefined)[]): boolean {
+  const words = query.toLowerCase().replace(/[฿,]/g, '').split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const haystack = fields
+    .filter((f) => f !== null && f !== undefined && f !== '')
+    .map((f) => String(f).toLowerCase().replace(/,/g, ''))
+    .join(' ');
+  return words.every((w) => haystack.includes(w));
+}
