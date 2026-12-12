@@ -21,7 +21,10 @@ const EXPENSE_SELECT = `
   category_id,
   source_income_id,
   categories ( name ),
-  profiles (id, display_name,avatar_url)
+  updated_at,
+  updated_by,
+  profiles!user_id (id, display_name,avatar_url),
+  updater:profiles!updated_by (id, display_name,avatar_url)
 `;
 
 /**
@@ -82,11 +85,7 @@ export const deleteExpense = async (id: string) => {
 };
 
 export const updateExpense = async (id: string, formData: ExpenseFormData) => {
-  // Session (local) and category (cached) resolve in parallel
-  const [userId, category] = await Promise.all([
-    requireUserId(),
-    findOrCreateCategory(formData.category_name, 'expense'),
-  ]);
+  const category = await findOrCreateCategory(formData.category_name, 'expense');
 
   const expenseData = {
     crop_id: formData.crop_id,
@@ -102,8 +101,7 @@ export const updateExpense = async (id: string, formData: ExpenseFormData) => {
   const { data, error } = await supabase
     .from(TABLE_NAME)
     .update(expenseData)
-    .eq('id', id)
-    .eq('user_id', userId) // Ensure users can only update their own expenses
+    .eq('id', id) // RLS lets any member of the crop edit; the trigger stamps updated_by
     .select('id')
     .single();
 

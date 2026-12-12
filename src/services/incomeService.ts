@@ -22,8 +22,11 @@ const INCOME_SELECT = `
   total,
   amount,
   categories ( name ),
+  updated_at,
+  updated_by,
   income_expenses ( expenses ( id, user_id, crop_id, expense_date, amount, cost, total, unit, detail, source_income_id, categories (name) ) ),
-  profiles!user_id (display_name,avatar_url)
+  profiles!user_id (display_name,avatar_url),
+  updater:profiles!updated_by (display_name,avatar_url)
 `;
 
 const EXPENSES_TABLE = 'expenses';
@@ -154,9 +157,8 @@ export const updateIncome = async (id: string, formData: IncomeFormData) => {
     supabase
       .from(INCOME_TABLE)
       .update(incomeRow(formData, category?.id))
-      .eq('id', id)
-      .eq('user_id', userId) // Ensure users can only update their own income
-      .select('id')
+      .eq('id', id) // RLS lets any member of the crop edit; the trigger stamps updated_by
+      .select('id, user_id')
       .single(),
     supabase.from(JOIN_TABLE).delete().eq('income_id', id),
   ]);
@@ -166,7 +168,13 @@ export const updateIncome = async (id: string, formData: IncomeFormData) => {
   const { error: dedError } = await supabase.from(EXPENSES_TABLE).delete().eq('source_income_id', id);
   if (dedError) throw dedError;
 
-  const deductionIds = await createDeductionExpenses(userId, id, formData, deductionCategoryIds);
+  // Deductions stay owned by the sale's owner, even when a crop member edits it
+  const deductionIds = await createDeductionExpenses(
+    updatedIncome.user_id,
+    id,
+    formData,
+    deductionCategoryIds,
+  );
   await linkExpenses(userId, id, [...(formData.linked_expense_ids || []), ...deductionIds]);
 
   invalidateAfterIncomeChange();

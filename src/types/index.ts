@@ -48,6 +48,9 @@ export interface Expense {
   crops?: { name: string };
   categories?: { name: string };
   profiles?: { id?: string; display_name: string | null; avatar_url: string | null } | null;
+  // Last user who edited the record (may differ from the owner on shared crops)
+  updated_by?: string | null;
+  updater?: { id?: string; display_name: string | null; avatar_url: string | null } | null;
 }
 
 export type ExpenseFormData = {
@@ -81,6 +84,9 @@ export interface Income {
   crops?: { name: string };
   categories?: { name: string };
   profiles?: { display_name: string | null; avatar_url: string | null } | null;
+  // Last user who edited the record (may differ from the owner on shared crops)
+  updated_by?: string | null;
+  updater?: { display_name: string | null; avatar_url: string | null } | null;
   // This will hold the linked expenses after we fetch them
   expenses?: Expense[];
 }
