@@ -1,4 +1,5 @@
 import CategoryFilter from '@/components/CategoryFilter';
+import { cropImage } from "@/services/cropPhotoService";
 import QuickExpenseDialog from '@/components/QuickExpenseDialog';
 import FloatingActionButton from '@/components/FloatingActionButton';
 import PageNavHeader from '@/components/PageNavHeader';
@@ -18,7 +19,6 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlertCircle, Calendar } from 'lucide-react';
-import { getUserProfiles, type UserProfile } from '@/services/profileService';
 
 const ExpensePage = () => {
   const { t } = useLanguage();
@@ -32,9 +32,8 @@ const ExpensePage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
   const [selectedCategory, setSelectedCategory] = useState(t('all'));
-  const [userProfiles, setUserProfiles] = useState<Map<string, UserProfile>>(new Map());
 
-  const { selectedYear, isAllYears } = useYearFilter();
+  const { inPeriod } = useYearFilter();
 
   // Extract unique categories from expenses
   const expenseCategories = useMemo(() => {
@@ -49,15 +48,12 @@ const ExpensePage = () => {
   // Filter expenses list based on selected crop, year, and category
   const filteredExpenses = useMemo(() => {
     return expenses.filter(expense => {
-      const expenseYear = new Date(expense.expense_date).getFullYear();
-      const matchesYear = isAllYears || expenseYear === selectedYear;
+      const matchesYear = inPeriod(expense.expense_date);
       const matchesCrop = !selectedCropId || expense.crop_id === selectedCropId;
       const matchesCategory = selectedCategory === t('all') || expense.categories?.name === selectedCategory;
-      console.log(expense.categories?.name ,selectedCategory);
-      
       return matchesYear && matchesCrop && matchesCategory;
     });
-  }, [expenses, selectedCropId, selectedYear, isAllYears, selectedCategory]);
+  }, [expenses, selectedCropId, inPeriod, selectedCategory]);
 
   const refreshExpenses = async () => {
     try {
@@ -74,9 +70,6 @@ const ExpensePage = () => {
         setLoading(true);
         const expensesData = await getExpenses();
         setExpenses(expensesData as unknown as Expense[]);
-        const uniqueUserIds = [...new Set((expensesData as any[]).map((e) => e.user_id).filter(Boolean))];
-        const profiles = await getUserProfiles(uniqueUserIds).catch(() => []);
-        setUserProfiles(new Map(profiles.map((p) => [p.id, p])));
         setError(null);
       } catch (err: any) {
         setError(err.message);
@@ -148,7 +141,8 @@ const ExpensePage = () => {
   // };
 
   const renderExpenseItem = (expense: Expense) => {
-    const profile = expense.profiles ?? userProfiles.get(expense.user_id);
+    // Author profile is embedded in the expenses query (profiles join), no extra request
+    const profile = expense.profiles;
     const isOwn = user?.id === expense.user_id;
     const displayName =
       profile?.display_name ||
@@ -227,7 +221,7 @@ const ExpensePage = () => {
       <PageNavHeader
         title={t('expenses')}
         description={t('trackAndManageExpenses')}
-        coverImage={selectedCrop?.crop_type?.image}
+        coverImage={selectedCrop ? cropImage(selectedCrop) : undefined}
       />
 
       {/* Error Alert */}
@@ -239,7 +233,7 @@ const ExpensePage = () => {
       )}
 
       {/* Category Filter */}
-      <div className="sticky -top-4 z-10 -mx-4 px-4 py-2 bg-background/95 backdrop-blur-sm border-b">
+      <div className="sticky-under-header sticky z-10 -mx-4 px-4 py-2 bg-background/95 backdrop-blur-sm border-b">
         <CategoryFilter
           categories={expenseCategories}
           selectedCategory={selectedCategory}

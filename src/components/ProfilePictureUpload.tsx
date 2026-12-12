@@ -1,10 +1,12 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { shrinkImage, storagePath } from "@/lib/image";
 import { supabase } from "@/lib/supabaseClient";
-import { Camera, Upload, X } from "lucide-react";
+import { Camera, Loader2, X } from "lucide-react";
 import { useRef, useState } from "react";
+
+const BUCKET = "avatars";
 
 interface ProfilePictureUploadProps {
   currentAvatarUrl?: string;
@@ -13,94 +15,79 @@ interface ProfilePictureUploadProps {
   fullName?: string;
 }
 
-const ProfilePictureUpload = ({ 
-  currentAvatarUrl, 
-  userId, 
+/** Tap the avatar to upload a new picture; the small × on its corner removes it. */
+const ProfilePictureUpload = ({
+  currentAvatarUrl,
+  userId,
   onAvatarUpdate,
-  fullName 
+  fullName,
 }: ProfilePictureUploadProps) => {
   const { t } = useLanguage();
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  /** Best-effort delete of a previous upload in the user's own folder. */
+  const removeOldFile = async (url?: string) => {
+    const path = storagePath(BUCKET, url);
+    if (path) await supabase.storage.from(BUCKET).remove([path]).catch(() => undefined);
+  };
+
   const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    event.target.value = "";
     if (!file) return;
 
-    // Validate file type
-    if (!file.type.startsWith('image/')) {
+    if (!file.type.startsWith("image/")) {
       setError(t("pleaseSelectAnImageFile"));
       return;
     }
-
-    // Validate file size (5MB max)
-    if (file.size > 5 * 1024 * 1024) {
-      setError(t("fileSizeMustBeLessThan5MB"));
+    if (file.size > 15 * 1024 * 1024) {
+      setError(t("cropPhoto.tooLarge"));
       return;
     }
 
     setUploading(true);
     setError(null);
-
     try {
-      // Generate unique filename
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${userId}-${Date.now()}.${fileExt}`;
-      const filePath = `avatars/${fileName}`;
+      // Avatars are shown small: 512px WebP keeps them tiny
+      const blob = await shrinkImage(file, 512);
+      const ext = blob.type === "image/webp" ? "webp" : "jpg";
+      const filePath = `${userId}/avatar-${Date.now()}.${ext}`;
 
-      // Upload to Supabase Storage
       const { error: uploadError } = await supabase.storage
-        .from('avatars')
-        .upload(filePath, file, {
-          upsert: true,
-          contentType: file.type
-        });
-
+        .from(BUCKET)
+        .upload(filePath, blob, { contentType: blob.type, cacheControl: "31536000" });
       if (uploadError) throw uploadError;
 
-      // Get public URL
-      const { data: { publicUrl } } = supabase.storage
-        .from('avatars')
-        .getPublicUrl(filePath);
+      const { data: { publicUrl } } = supabase.storage.from(BUCKET).getPublicUrl(filePath);
 
-      // Update user metadata with new avatar URL
       const { error: updateError } = await supabase.auth.updateUser({
-        data: { avatar_url: publicUrl }
+        data: { avatar_url: publicUrl },
       });
-
       if (updateError) throw updateError;
 
-      // Call callback to update parent component
+      await removeOldFile(currentAvatarUrl);
       onAvatarUpdate(publicUrl);
-
-    } catch (err: any) {
-      setError(err.message || t("failedToUploadImage"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("failedToUploadImage"));
     } finally {
       setUploading(false);
-      // Clear file input
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
     }
   };
 
   const handleRemoveAvatar = async () => {
     setUploading(true);
     setError(null);
-
     try {
-      // Update user metadata to remove avatar URL
       const { error: updateError } = await supabase.auth.updateUser({
-        data: { avatar_url: null }
+        data: { avatar_url: null },
       });
-
       if (updateError) throw updateError;
-
-      onAvatarUpdate('');
-
-    } catch (err: any) {
-      setError(err.message || t("failedToRemoveAvatar"));
+      await removeOldFile(currentAvatarUrl);
+      onAvatarUpdate("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("failedToRemoveAvatar"));
     } finally {
       setUploading(false);
     }
@@ -109,61 +96,63 @@ const ProfilePictureUpload = ({
   const getInitials = (name?: string) => {
     if (!name) return t("U");
     return name
-      .split(' ')
-      .map(word => word[0])
-      .join('')
+      .split(" ")
+      .map((word) => word[0])
+      .join("")
       .toUpperCase()
       .slice(0, 2);
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col items-center space-y-4">
-        <div className="relative group">
-          <Avatar className="h-24 w-24">
-            <AvatarImage src={currentAvatarUrl} alt={t("profilePicture")} />
-            <AvatarFallback className="text-lg">
-              {getInitials(fullName)}
-            </AvatarFallback>
-          </Avatar>
-          
-          {/* Upload button overlay */}
-          <div className="absolute inset-0 bg-black/50 rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 w-8 p-0 text-white hover:bg-white/20"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
-            >
-              <Camera className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
+    <div className="space-y-3">
+      <div className="flex flex-col items-center gap-2">
+        <div className="relative">
+          {/* The whole circle is the upload button */}
+          <button
+            type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
+            aria-label={t("changePhoto")}
+            title={t("changePhoto")}
+            className="group relative block rounded-full !p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
-            <Upload className="h-4 w-4 mr-2" />
-            {uploading ? t("uploading") : t("changePhoto")}
-          </Button>
-
-          {currentAvatarUrl && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleRemoveAvatar}
-              disabled={uploading}
+            <Avatar className="h-24 w-24 ring-2 ring-border">
+              <AvatarImage src={currentAvatarUrl || undefined} alt={t("profilePicture")} className="object-cover" />
+              <AvatarFallback className="text-lg">{getInitials(fullName)}</AvatarFallback>
+            </Avatar>
+            <span
+              className={
+                "absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white transition-opacity " +
+                (uploading ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100")
+              }
             >
-              <X className="h-4 w-4 mr-2" />
-              {t("remove")}
-            </Button>
+              {uploading ? <Loader2 className="h-6 w-6 animate-spin" /> : <Camera className="h-6 w-6" />}
+            </span>
+            {/* Always-visible hint for touch screens, where there is no hover */}
+            {!uploading && (
+              <span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-background bg-primary text-primary-foreground shadow">
+                <Camera className="h-3.5 w-3.5" />
+              </span>
+            )}
+          </button>
+
+          {/* Remove: small × on the top-right corner */}
+          {currentAvatarUrl && !uploading && (
+            <button
+              type="button"
+              onClick={handleRemoveAvatar}
+              aria-label={t("remove")}
+              title={t("remove")}
+              className="absolute -right-1 -top-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-background bg-destructive !p-0 text-white shadow hover:bg-destructive/90"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           )}
         </div>
+
+        <p className="text-xs text-muted-foreground">
+          {uploading ? t("uploading") : t("cropPhoto.hint")}
+        </p>
 
         <input
           ref={fileInputRef}
@@ -172,13 +161,8 @@ const ProfilePictureUpload = ({
           onChange={handleFileSelect}
           className="hidden"
         />
-
-        <div className="text-xs text-muted-foreground text-center">
-          {t("jpgPngGifMax5MB")}
-        </div>
       </div>
 
-      {/* Error Alert */}
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>

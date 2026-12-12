@@ -1,4 +1,5 @@
 import CategoryFilter from "@/components/CategoryFilter";
+import { cropImage } from "@/services/cropPhotoService";
 import FloatingActionButton from "@/components/FloatingActionButton";
 import PageNavHeader from "@/components/PageNavHeader";
 import QuickSaleDialog from "@/components/QuickSaleDialog";
@@ -38,7 +39,7 @@ const IncomePage = () => {
   const [selectedIncome, setSelectedIncome] = useState<Income | null>(null);
   const [selectedCategory, setSelectedCategory] = useState(t('all'));
 
-  const { selectedYear, isAllYears } = useYearFilter();
+  const { inPeriod } = useYearFilter();
 
   // Extract unique categories from income
   const incomeCategories = useMemo(() => {
@@ -53,13 +54,12 @@ const IncomePage = () => {
   // Filter income list based on selected crop, year, and category
   const filteredIncomeList = useMemo(() => {
     return incomeList.filter((income) => {
-      const incomeYear = new Date(income.income_date).getFullYear();
-      const matchesYear = isAllYears || incomeYear === selectedYear;
+      const matchesYear = inPeriod(income.income_date);
       const matchesCrop = !selectedCropId || income.crop_id === selectedCropId;
       const matchesCategory = selectedCategory === t('all') || income.categories?.name === selectedCategory;
       return matchesYear && matchesCrop && matchesCategory;
     });
-  }, [incomeList, selectedCropId, selectedYear, isAllYears, selectedCategory]);
+  }, [incomeList, selectedCropId, inPeriod, selectedCategory]);
 
   const refreshIncome = async () => {
     try {
@@ -133,16 +133,24 @@ const IncomePage = () => {
   // Opened from an auto-created expense on the Expense page: jump straight into that sale
   const location = useLocation();
   const navigate = useNavigate();
-  const openIncomeId = (location.state as { openIncomeId?: string } | null)?.openIncomeId;
+  const navState = location.state as { openIncomeId?: string; newSale?: boolean } | null;
+  const openIncomeId = navState?.openIncomeId;
+  const wantsNewSale = !!navState?.newSale;
   useEffect(() => {
-    if (loading || !openIncomeId) return;
-    const target = incomeList.find((i) => i.id === openIncomeId);
-    if (target) {
-      setSelectedIncome(target);
+    if (loading || (!openIncomeId && !wantsNewSale)) return;
+    if (openIncomeId) {
+      const target = incomeList.find((i) => i.id === openIncomeId);
+      if (target) {
+        setSelectedIncome(target);
+        setIsModalOpen(true);
+      }
+    } else {
+      // "Record sale" shortcut from the dashboard
+      setSelectedIncome(null);
       setIsModalOpen(true);
     }
     navigate(location.pathname, { replace: true, state: null });
-  }, [loading, openIncomeId, incomeList, navigate, location.pathname]);
+  }, [loading, openIncomeId, wantsNewSale, incomeList, navigate, location.pathname]);
 
   const handleOpenModal = (income?: Income) => {
     if (income) {
@@ -268,7 +276,7 @@ const IncomePage = () => {
       <PageNavHeader
         title={t('income')}
         description={t('trackAndManageIncome')}
-        coverImage={selectedCrop?.crop_type?.image}
+        coverImage={selectedCrop ? cropImage(selectedCrop) : undefined}
       />
 
       {/* Error Alert */}
@@ -280,7 +288,7 @@ const IncomePage = () => {
       )}
 
       {/* Category Filter */}
-      <div className="sticky -top-4 z-10 -mx-4 px-4 py-2 bg-background/95 backdrop-blur-sm border-b">
+      <div className="sticky-under-header sticky z-10 -mx-4 px-4 py-2 bg-background/95 backdrop-blur-sm border-b">
         <CategoryFilter
           categories={incomeCategories}
           selectedCategory={selectedCategory}

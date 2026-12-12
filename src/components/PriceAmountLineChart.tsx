@@ -2,6 +2,10 @@ import { useMemo, useRef, useEffect } from "react";
 import * as Chart from "chart.js";
 import type { Income } from "@/types";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { CHART_PALETTE, useChartTheme, withAlpha } from "@/lib/chartTheme";
+
+const AMOUNT_COLOR = CHART_PALETTE[1]; // sage
+const PRICE_COLOR = CHART_PALETTE[0]; // amber
 
 interface PriceAmountLineChartProps {
   filteredIncome: Income[];
@@ -14,12 +18,14 @@ Chart.Chart.register(
   Chart.LineElement,
   Chart.Title,
   Chart.Tooltip,
-  Chart.Legend
+  Chart.Legend,
+  Chart.Filler
 );
 const PriceAmountLineChart: React.FC<PriceAmountLineChartProps> = ({
   filteredIncome,
 }) => {
   const { t } = useLanguage();
+  const { theme } = useChartTheme();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chartRef = useRef<Chart.Chart | null>(null);
 
@@ -68,28 +74,26 @@ const PriceAmountLineChart: React.FC<PriceAmountLineChartProps> = ({
         {
           label: `${t("totalAmount")} (${filteredIncome[0]?.unit || " "})`,
           data: amounts,
-          borderColor: "#22c55e",
-          backgroundColor: "rgba(34, 197, 94, 0.1)",
-          tension: 0.1,
+          borderColor: AMOUNT_COLOR,
+          backgroundColor: (ctx: any) => {
+            const { chart } = ctx;
+            if (!chart.chartArea) return withAlpha(AMOUNT_COLOR, 0.15);
+            const g = chart.ctx.createLinearGradient(0, chart.chartArea.top, 0, chart.chartArea.bottom);
+            g.addColorStop(0, withAlpha(AMOUNT_COLOR, 0.35));
+            g.addColorStop(1, withAlpha(AMOUNT_COLOR, 0));
+            return g;
+          },
+          fill: true,
           yAxisID: "y",
-          borderWidth: 3,
-          pointRadius: 4,
-          pointBackgroundColor: "#22c55e",
-          pointBorderColor: "#22c55e",
-          pointBorderWidth: 2,
+          pointBackgroundColor: AMOUNT_COLOR,
         },
         {
           label: `${t("averagePricePerUnit")}`,
           data: avgPrices,
-          borderColor: "#3b82f6",
-          backgroundColor: "rgba(59, 130, 246, 0.1)",
-          tension: 0.1,
+          borderColor: PRICE_COLOR,
+          backgroundColor: PRICE_COLOR,
           yAxisID: "y1",
-          borderWidth: 3,
-          pointRadius: 4,
-          pointBackgroundColor: "#3b82f6",
-          pointBorderColor: "#3b82f6",
-          pointBorderWidth: 2,
+          pointBackgroundColor: PRICE_COLOR,
         },
       ],
     };
@@ -115,92 +119,45 @@ const PriceAmountLineChart: React.FC<PriceAmountLineChartProps> = ({
               intersect: false,
             },
             plugins: {
-              title: {
-                display: true,
-                text: t("incomeVsAmountChart"),
-                font: {
-                  family: "Itim",
-                  size: 16,
-                  weight: "bold",
-                },
-              },
-              legend: {
-                position: "bottom",
-                labels: {
-                  font: {
-                    family: "Itim",
-                    size: 16,
-                    weight: "bold",
-                  },
-                },
-              },
+              title: { display: true, text: t("incomeVsAmountChart") },
+              legend: { position: "bottom" },
               tooltip: {
                 callbacks: {
                   label: function (context: any) {
                     const label = context.dataset.label || "";
-                    const value = context.parsed.y.toFixed(2);
-                    return `${label}: ${Number(value).toLocaleString()}`;
+                    return `${label}: ${Number(context.parsed.y.toFixed(2)).toLocaleString()}`;
                   },
                 },
               },
             },
             scales: {
               x: {
-                display: true,
-                title: {
-                  display: true,
-                  text: "Date",
-                },
-                ticks: {
-                  maxRotation: 45,
-                  minRotation: 45,
-                },
+                grid: { display: false },
+                ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8 },
               },
               y: {
                 type: "linear",
-                display: true,
                 position: "left",
                 title: {
                   display: true,
-                  text: `${t("totalAmount")} (${
-                    filteredIncome[0]?.unit || " "
-                  })`,
-                  color: "#22c55e",
-                  font: {
-                    family: "Itim",
-                  },
+                  text: `${t("totalAmount")} (${filteredIncome[0]?.unit || " "})`,
+                  color: AMOUNT_COLOR,
                 },
                 ticks: {
-                  callback: function (value: any) {
-                    return Number(value).toLocaleString();
-                  },
-                  color: "#22c55e",
-                },
-                grid: {
-                  drawOnChartArea: false,
+                  color: AMOUNT_COLOR,
+                  callback: (value: any) =>
+                    new Intl.NumberFormat("en-US", { notation: "compact" }).format(Number(value)),
                 },
               },
               y1: {
                 type: "linear",
-                display: true,
                 position: "right",
-                title: {
-                  display: true,
-                  text: `${t("averagePricePerUnit")} (฿)`,
-                  color: "#3b82f6",
-                  font: {
-                    family: "Itim",
-                  },
-                },
+                title: { display: true, text: `${t("averagePricePerUnit")} (฿)`, color: PRICE_COLOR },
                 ticks: {
-                  callback: function (value: any) {
-                    return Number(value).toFixed(2);
-                  },
-                  color: "#3b82f6",
+                  color: PRICE_COLOR,
+                  callback: (value: any) => Number(value).toFixed(2),
                 },
-                grid: {
-                  drawOnChartArea: false,
-                },
+                grid: { drawOnChartArea: false },
               },
             },
           },
@@ -215,7 +172,7 @@ const PriceAmountLineChart: React.FC<PriceAmountLineChartProps> = ({
         chartRef.current = null;
       }
     };
-  }, [chartData]);
+  }, [chartData, theme]);
 
   if (filteredIncome.length === 0) {
     return (

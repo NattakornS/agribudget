@@ -1,13 +1,11 @@
 import { supabase } from "@/lib/supabaseClient";
-import type { Crop, CropShare } from "@/types";
+import type { CropShare } from "@/types";
+import { cached, invalidate } from "@/lib/queryCache";
+import { requireUserId } from "@/lib/session";
 
 const TABLE_NAME = "crop_shares";
 
-const getSession = async () => {
-  const { data, error } = await supabase.auth.getSession();
-  if (error || !data.session) throw new Error("User not authenticated");
-  return data.session;
-};
+const getSession = async () => ({ user: { id: await requireUserId() } });
 
 export const inviteUserToCrop = async (
   cropId: string,
@@ -52,18 +50,19 @@ export const revokeShare = async (shareId: string): Promise<void> => {
   if (error) throw error;
 };
 
-export const getPendingInvitations = async (): Promise<CropShare[]> => {
+export const getPendingInvitations = (): Promise<CropShare[]> =>
+  cached("invitations", async () => {
   const session = await getSession();
   const { data, error } = await supabase
     .from(TABLE_NAME)
-    .select("*, crops(id, name, crop_type(id, name, image))")
+    .select("*, crops(id, name, image_url, crop_type(id, name, image))")
     .eq("invitee_user_id", session.user.id)
     .eq("status", "pending")
     .order("created_at", { ascending: false });
 
   if (error) throw error;
   return data ?? [];
-};
+  });
 
 export const respondToInvitation = async (
   shareId: string,
@@ -75,6 +74,8 @@ export const respondToInvitation = async (
     .eq("id", shareId);
 
   if (error) throw error;
+  // Accepting adds a crop and all of its records to what RLS lets us read
+  invalidate("invitations", ...(accept ? (["crops", "income", "expenses", "plans"] as const) : []));
 };
 
 export const claimPendingInvitationsByEmail = async (
@@ -88,44 +89,5 @@ export const claimPendingInvitationsByEmail = async (
     .is("invitee_user_id", null);
 
   if (error) throw error;
-};
-
-export const getAcceptedSharedCropIds = async (): Promise<string[]> => {
-  const session = await getSession();
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .select("crop_id")
-    .eq("invitee_user_id", session.user.id)
-    .eq("status", "accepted");
-
-  if (error) throw error;
-  return (data ?? []).map((r) => r.crop_id);
-};
-
-export const getOwnedSharedCropIds = async (): Promise<string[]> => {
-  const session = await getSession();
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .select("crop_id")
-    .eq("owner_user_id", session.user.id)
-    .eq("status", "accepted");
-
-  if (error) throw error;
-  return [...new Set((data ?? []).map((r) => r.crop_id))];
-};
-
-export const getAcceptedSharedCrops = async (): Promise<Crop[]> => {
-  const session = await getSession();
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .select("crop_id, crops(id, user_id, created_at, updated_at, name, location, area, amount, started_date, latitude, longitude, crop_type(id, name, image))")
-    .eq("invitee_user_id", session.user.id)
-    .eq("status", "accepted");
-
-  if (error) throw error;
-
-  return (data ?? [])
-    .map((row: any) => row.crops)
-    .filter(Boolean)
-    .map((crop: any) => ({ ...crop, _shared: true }));
+  invalidate("invitations");
 };

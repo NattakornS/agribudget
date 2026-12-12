@@ -10,6 +10,7 @@ import {
   Tooltip,
 } from "chart.js";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { paletteColor, useChartTheme } from "@/lib/chartTheme";
 interface CropProductivityChartProps {
   crops: Crop[];
   incomeData: Income[];
@@ -29,7 +30,8 @@ const CropProductivityChart: React.FC<CropProductivityChartProps> = ({
   incomeData,
   selectedYear,
 }) => {
-  const {t} = useLanguage()
+  const { t } = useLanguage();
+  const { theme } = useChartTheme();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chartRef = useRef<ChartJS | null>(null);
 
@@ -101,16 +103,6 @@ const CropProductivityChart: React.FC<CropProductivityChartProps> = ({
 
     // Create datasets for each year
     const datasets = years.map((year, index) => {
-      const yearColors = [
-        { bg: "rgba(34, 197, 94, 0.8)", border: "#22c55e" },
-        { bg: "rgba(59, 130, 246, 0.8)", border: "#3b82f6" },
-        { bg: "rgba(168, 85, 247, 0.8)", border: "#a855f7" },
-        { bg: "rgba(236, 72, 153, 0.8)", border: "#ec4899" },
-        { bg: "rgba(251, 146, 60, 0.8)", border: "#fb923c" },
-      ];
-
-      const color = yearColors[index % yearColors.length];
-
       const data = cropNames.map((cropName) => {
         const record = processedData.find(
           (d) => d.cropName === cropName && d.year === year
@@ -121,9 +113,8 @@ const CropProductivityChart: React.FC<CropProductivityChartProps> = ({
       return {
         label: `${t('year')} ${year}`,
         data,
-        backgroundColor: color.bg,
-        borderColor: color.border,
-        borderWidth: 2,
+        backgroundColor: paletteColor(index),
+        maxBarThickness: 36,
       };
     });
 
@@ -174,13 +165,6 @@ const CropProductivityChart: React.FC<CropProductivityChartProps> = ({
               // },
               legend: {
                 position: "bottom",
-                labels: {
-                  padding: 15,
-                  font: {
-                    size: 12,
-                    family: "Itim"
-                  },
-                },
               },
               tooltip: {
                 callbacks: {
@@ -206,15 +190,6 @@ const CropProductivityChart: React.FC<CropProductivityChartProps> = ({
                     }: ${productivity.toLocaleString()} ${t('productiviityUnit')}`;
                   },
                 },
-                displayColors: true,
-                backgroundColor: "rgba(0, 0, 0, 0.8)",
-                titleColor: "#fff",
-                bodyColor: "#fff",
-                borderColor: "rgba(255, 255, 255, 0.2)",
-                borderWidth: 1,
-                padding: 12,
-                bodySpacing: 4,
-                titleMarginBottom: 8,
               },
             },
             scales: {
@@ -223,18 +198,10 @@ const CropProductivityChart: React.FC<CropProductivityChartProps> = ({
                 title: {
                   display: true,
                   text: t('crops'),
-                  font: {
-                    size: 14,
-                    weight: "bold",
-                  },
                 },
                 ticks: {
-                  maxRotation: 45,
-                  minRotation: 0,
+                  maxRotation: 0,
                   autoSkip: false,
-                  font: {
-                    size: 11,
-                  },
                 },
                 grid: {
                   display: false,
@@ -245,22 +212,11 @@ const CropProductivityChart: React.FC<CropProductivityChartProps> = ({
                 title: {
                   display: true,
                   text: `${t('productivity')} (${t('productivityUnit')})`,
-                  font: {
-                    size: 14,
-                    weight: "bold",
-                  },
                 },
                 ticks: {
                   callback: function (value: any) {
                     return Number(value).toLocaleString();
                   },
-                  font: {
-                    size: 11,
-                  },
-                },
-                grid: {
-                  color: "rgba(0, 0, 0, 0.1)",
-                  // drawBorder: false
                 },
                 beginAtZero: true,
               },
@@ -281,14 +237,14 @@ const CropProductivityChart: React.FC<CropProductivityChartProps> = ({
         chartRef.current = null;
       }
     };
-  }, [chartData]);
+  }, [chartData, theme]);
 
   if (crops.length === 0 || incomeData.length === 0) {
     return (
-      <div className="flex items-center justify-center h-[500px] bg-gray-50 rounded-lg">
+      <div className="flex items-center justify-center h-[500px] rounded-2xl border border-dashed">
         <div className="text-center">
-          <p className="text-lg text-gray-600 mb-2">{t('noDataAvailable')}</p>
-          <p className="text-sm text-gray-500">
+          <p className="text-lg text-foreground mb-2">{t('noDataAvailable')}</p>
+          <p className="text-sm text-muted-foreground">
             {crops.length === 0 ? t('noCropsFound') : t('noIncomeDataFound')}
           </p>
         </div>
@@ -298,12 +254,12 @@ const CropProductivityChart: React.FC<CropProductivityChartProps> = ({
 
   if (chartData.labels.length === 0) {
     return (
-      <div className="flex items-center justify-center h-[500px] bg-gray-50 rounded-lg">
+      <div className="flex items-center justify-center h-[500px] rounded-2xl border border-dashed">
         <div className="text-center">
-          <p className="text-lg text-gray-600 mb-2">
+          <p className="text-lg text-foreground mb-2">
             {t('insufficientData')}
           </p>
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-muted-foreground">
             {t('cropsNeedAreaData')}
           </p>
         </div>
@@ -312,13 +268,13 @@ const CropProductivityChart: React.FC<CropProductivityChartProps> = ({
   }
 
   return (
-    <div className="w-full p-4  rounded-lg shadow-sm">
+    <div className="w-full">
       <div className="mb-4">
-        <p>{t('cropProductivityAnalysis')}</p>
-        <p className="text-sm text-gray-600">
+        <p className="font-medium">{t('cropProductivityAnalysis')}</p>
+        <p className="text-sm text-muted-foreground">
           {t('productivityFormula')}
         </p>
-        <p className="text-xs text-gray-500 mt-1">
+        <p className="text-xs text-muted-foreground mt-1">
           {t('oneRaiEquals')}
         </p>
       </div>

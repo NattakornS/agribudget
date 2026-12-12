@@ -86,10 +86,10 @@ export const FertilizerUsageTable = ({
   }
 
   return (
-    <div className="rounded-md border">
+    <div className="overflow-hidden rounded-2xl border">
       <Table>
         <TableHeader>
-          <TableRow>
+          <TableRow className="bg-foreground/[0.03] hover:bg-foreground/[0.03]">
             <TableHead>{t("year")}</TableHead>
             <TableHead>{t("crop")}</TableHead>
             <TableHead className="text-right">{t("trees")}</TableHead>
@@ -104,8 +104,8 @@ export const FertilizerUsageTable = ({
         <TableBody>
           {fertilizerData.map((usage) => (
             <TableRow key={`${usage.year}-${usage.cropName}`}>
-              <TableCell>{usage.year}</TableCell>
-              <TableCell>{usage.cropName}</TableCell>
+              <TableCell className="tabular-nums text-muted-foreground">{usage.year}</TableCell>
+              <TableCell className="font-medium">{usage.cropName}</TableCell>
               <TableCell className="text-right">
                 {usage.treesAmount.toLocaleString()}
               </TableCell>
@@ -116,9 +116,27 @@ export const FertilizerUsageTable = ({
                 {usage.fertilizerPerTree.toFixed(2)} kg/tree
               </TableCell>
               <TableCell className="text-right">
-                {usage.completedPlans}/{usage.totalPlans} plans
+                <div className="ml-auto flex w-28 items-center gap-2">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-foreground/10">
+                    <div
+                      className="h-full rounded-full bg-primary"
+                      style={{ width: `${usage.totalPlans ? (usage.completedPlans / usage.totalPlans) * 100 : 0}%` }}
+                    />
+                  </div>
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {usage.completedPlans}/{usage.totalPlans}
+                  </span>
+                </div>
               </TableCell>
-              <TableCell>{usage.fertilizerTypes.join(", ")}</TableCell>
+              <TableCell>
+                <div className="flex flex-wrap gap-1">
+                  {usage.fertilizerTypes.filter(Boolean).map((type) => (
+                    <span key={type} className="rounded-full border bg-foreground/5 px-2 py-0.5 text-xs">
+                      {type}
+                    </span>
+                  ))}
+                </div>
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>

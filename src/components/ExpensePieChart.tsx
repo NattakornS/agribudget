@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from "chart.js";
-import { Pie } from "react-chartjs-2";
+import { Doughnut } from "react-chartjs-2";
 import type { Expense } from "@/types";
-import { generateColors } from "@/lib/utils";
+import { paletteColor, useChartTheme } from "@/lib/chartTheme";
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
@@ -11,6 +11,7 @@ interface ExpensePieChartProps {
 }
 
 export const ExpensePieChart = ({ expenses }: ExpensePieChartProps) => {
+  const { theme } = useChartTheme();
   const chartData = useMemo(() => {
     // Group expenses by category
     const groupedExpenses = expenses.reduce((acc, expense) => {
@@ -22,18 +23,18 @@ export const ExpensePieChart = ({ expenses }: ExpensePieChartProps) => {
       return acc;
     }, {} as Record<string, number>);
 
-    const categories = Object.keys(groupedExpenses);
-    const values = Object.values(groupedExpenses);
-    const colors = generateColors(categories.length);
+    // Biggest slices first so the amber lead colour marks the largest cost
+    const sorted = Object.entries(groupedExpenses).sort((a, b) => b[1] - a[1]);
+    const categories = sorted.map(([name]) => name);
+    const values = sorted.map(([, v]) => v);
 
     return {
       labels: categories,
       datasets: [
         {
           data: values,
-          backgroundColor: colors.map((color) => color.base),
-          borderColor: colors.map((color) => color.border),
-          borderWidth: 1,
+          backgroundColor: categories.map((_, i) => paletteColor(i)),
+          hoverOffset: 6,
         },
       ],
     };
@@ -42,15 +43,10 @@ export const ExpensePieChart = ({ expenses }: ExpensePieChartProps) => {
   const options = {
     responsive: true,
     maintainAspectRatio: false,
+    cutout: "62%",
     plugins: {
       legend: {
         position: "bottom" as const,
-        labels: {
-          usePointStyle: true,
-          font: {
-            family: "Itim",
-          },
-        },
       },
       tooltip: {
         callbacks: {
@@ -73,7 +69,7 @@ export const ExpensePieChart = ({ expenses }: ExpensePieChartProps) => {
 
   return (
     <div className="h-[400px] w-full">
-      <Pie data={chartData} options={options} />
+      <Doughnut key={theme} data={chartData} options={options} />
     </div>
   );
 };

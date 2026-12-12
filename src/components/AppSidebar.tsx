@@ -74,8 +74,11 @@ export function AppSidebar() {
       <SidebarFooter>
         <Separator />
         <div className="p-4 space-y-2">
-          <ThemeToggle />
-          <LanguageSwitcher />
+          {/* Theme + language side by side, each taking half the width */}
+          <div className="flex gap-2 [&>*]:min-w-0 [&>*]:flex-1">
+            <ThemeToggle />
+            <LanguageSwitcher />
+          </div>
           <Button
             variant="ghost"
             onClick={signOut}

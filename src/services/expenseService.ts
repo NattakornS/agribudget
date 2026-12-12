@@ -1,7 +1,8 @@
 import { supabase } from '@/lib/supabaseClient';
 import type { ExpenseFormData } from '@/types';
 import { findOrCreateCategory } from './categoryService';
-import { getAcceptedSharedCropIds, getOwnedSharedCropIds } from './cropShareService';
+import { cached, invalidate } from '@/lib/queryCache';
+import { requireUserId } from '@/lib/session';
 
 const TABLE_NAME = 'expenses';
 
@@ -23,64 +24,29 @@ const EXPENSE_SELECT = `
   profiles (id, display_name,avatar_url)
 `;
 
-let inFlightGetExpenses: Promise<any> | null = null;
-
-export const getExpenses = async () => {
-  if (inFlightGetExpenses) return inFlightGetExpenses;
-
-  inFlightGetExpenses = (async () => {
-    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-    if (sessionError || !sessionData.session) {
-      throw new Error('User not authenticated');
-    }
-    const userId = sessionData.session.user.id;
-
-    const [ownResult, sharedWithMeIds, mySharedIds] = await Promise.all([
-      supabase
-        .from(TABLE_NAME)
-        .select(EXPENSE_SELECT)
-        .eq('user_id', userId)
-        .order('expense_date', { ascending: false }),
-      getAcceptedSharedCropIds().catch(() => []),
-      getOwnedSharedCropIds().catch(() => []),
-    ]);
-
-    if (ownResult.error) throw ownResult.error;
-
-    const allSharedCropIds = [...new Set([...sharedWithMeIds, ...mySharedIds])];
-
-    if (allSharedCropIds.length === 0) return ownResult.data ?? [];
-
-    const { data: crossData, error: crossError } = await supabase
+/**
+ * Own expenses + expenses on shared crops in ONE request: the expenses_select RLS
+ * policy (is_crop_member) already limits rows to exactly that set.
+ */
+export const getExpenses = () =>
+  cached('expenses', async () => {
+    const { data, error } = await supabase
       .from(TABLE_NAME)
       .select(EXPENSE_SELECT)
-      .in('crop_id', allSharedCropIds)
       .order('expense_date', { ascending: false });
-
-    if (crossError) throw crossError;
-
-    const seen = new Set<string>();
-    return [...(ownResult.data ?? []), ...(crossData ?? [])].filter((e) => {
-      if (seen.has(e.id)) return false;
-      seen.add(e.id);
-      return true;
-    });
-  })().finally(() => {
-    inFlightGetExpenses = null;
+    if (error) throw error;
+    return data ?? [];
   });
 
-  return inFlightGetExpenses;
-};
+/** Expenses are embedded in income (linked/deductions) and fertilizer plans. */
+const invalidateAfterExpenseChange = () => invalidate('expenses', 'income', 'plans');
 
 export const createExpense = async (formData: ExpenseFormData) => {
-  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-  if (sessionError || !sessionData.session) {
-    throw new Error('User not authenticated');
-  }
-  const userId = sessionData.session.user.id;
-
-  // Find or create the category and get its ID
-  const category = await findOrCreateCategory(formData.category_name, 'expense');
+  // Session (local) and category (cached) resolve in parallel
+  const [userId, category] = await Promise.all([
+    requireUserId(),
+    findOrCreateCategory(formData.category_name, 'expense'),
+  ]);
 
   const expenseData = {
     user_id: userId,
@@ -97,10 +63,11 @@ export const createExpense = async (formData: ExpenseFormData) => {
   const { data, error } = await supabase
     .from(TABLE_NAME)
     .insert(expenseData)
-    .select()
+    .select('id')
     .single();
 
   if (error) throw error;
+  invalidateAfterExpenseChange();
   return data;
 };
 
@@ -111,17 +78,15 @@ export const deleteExpense = async (id: string) => {
     .eq('id', id);
 
   if (error) throw error;
+  invalidateAfterExpenseChange();
 };
 
 export const updateExpense = async (id: string, formData: ExpenseFormData) => {
-  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-  if (sessionError || !sessionData.session) {
-    throw new Error('User not authenticated');
-  }
-  const userId = sessionData.session.user.id;
-
-  // Find or create the category and get its ID
-  const category = await findOrCreateCategory(formData.category_name, 'expense');
+  // Session (local) and category (cached) resolve in parallel
+  const [userId, category] = await Promise.all([
+    requireUserId(),
+    findOrCreateCategory(formData.category_name, 'expense'),
+  ]);
 
   const expenseData = {
     crop_id: formData.crop_id,
@@ -139,22 +104,10 @@ export const updateExpense = async (id: string, formData: ExpenseFormData) => {
     .update(expenseData)
     .eq('id', id)
     .eq('user_id', userId) // Ensure users can only update their own expenses
-    .select(`
-      id,
-      created_at,
-      expense_date,
-      amount,
-      total,
-      cost,
-      unit,
-      detail,
-      crop_id,
-      crops ( name ),
-      category_id,
-      categories ( name )
-    `)
+    .select('id')
     .single();
 
   if (error) throw error;
+  invalidateAfterExpenseChange();
   return data;
 };

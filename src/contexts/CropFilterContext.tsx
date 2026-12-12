@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { Crop } from '@/types';
 import { getCrops } from '@/services/cropService';
 import { getPendingInvitations } from '@/services/cropShareService';
+import { invalidate } from '@/lib/queryCache';
 
 interface CropFilterContextType {
   crops: Crop[];
@@ -32,7 +33,9 @@ export const CropFilterProvider = ({ children }: { children: ReactNode }) => {
   const sharedCrops = crops.filter((c) => c._shared);
   const isSelectedCropShared = selectedCrop?._shared ?? false;
 
-  const refreshCrops = useCallback(async () => {
+  const loadCrops = useCallback(async (force: boolean) => {
+    // Initial load reuses the shared cache; explicit refreshes go to the network
+    if (force) invalidate('crops', 'invitations');
     try {
       setLoading(true);
       const [cropsData, invitations] = await Promise.all([
@@ -49,9 +52,11 @@ export const CropFilterProvider = ({ children }: { children: ReactNode }) => {
     }
   }, []);
 
+  const refreshCrops = useCallback(() => loadCrops(true), [loadCrops]);
+
   useEffect(() => {
-    refreshCrops();
-  }, [refreshCrops]);
+    loadCrops(false);
+  }, [loadCrops]);
 
   useEffect(() => {
     if (selectedCropId) {

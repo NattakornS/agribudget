@@ -11,6 +11,7 @@ export interface Crop {
   amount?: number | null;
   started_date?: string | null;
   crop_type?: CropType | null;
+  image_url?: string | null; // user-chosen photo; falls back to crop_type.image
   _shared?: boolean; // transient flag: true when this crop is shared with the current user (not stored in DB)
 }
 export interface CropType {

@@ -1,4 +1,5 @@
 import type { Crop } from '@/types';
+import { cropImage } from "@/services/cropPhotoService";
 import { cn } from '@/lib/utils';
 
 interface CropChipsProps {
@@ -32,8 +33,8 @@ const CropChips = ({ crops, value, onChange, invalid }: CropChipsProps) => (
               : 'border-input bg-background hover:bg-muted',
           )}
         >
-          {crop.crop_type?.image && (
-            <img src={crop.crop_type.image} alt="" className="h-5 w-5 rounded-full object-cover" />
+          {cropImage(crop) && (
+            <img src={cropImage(crop)!} alt="" className="h-5 w-5 rounded-full object-cover" />
           )}
           {crop.name}
         </button>
