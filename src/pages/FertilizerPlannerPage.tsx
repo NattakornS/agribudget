@@ -494,7 +494,7 @@ const FertilizerPlannerPage = () => {
             onClick={handleOpenModal}
           />
         )}
-        <FloatingActionButton onClick={() => handleOpenModal()} />
+        <FloatingActionButton variant="fertilizer" onClick={() => handleOpenModal()} />
       </div>
 
       <EditModal

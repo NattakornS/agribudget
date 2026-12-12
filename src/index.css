@@ -413,3 +413,75 @@ body,
     opacity: 0;
   }
 }
+
+/* ── FAB gags: piggy bank (income), money gun (expense), fertilizer sack (planner) ── */
+.fab-coin {
+  opacity: 0;
+  animation: fab-coin-drop 380ms cubic-bezier(0.5, 0, 0.9, 0.6) both;
+}
+@keyframes fab-coin-drop {
+  0% { transform: translate(var(--x), -70px) scale(0.8); opacity: 0; }
+  20% { opacity: 1; }
+  80% { transform: translate(calc(var(--x) * 0.3), -14px) scale(1); opacity: 1; }
+  100% { transform: translate(0, -4px) scale(0.3); opacity: 0; }
+}
+.fab-piggy {
+  animation: fab-piggy-gulp 700ms ease-out both;
+}
+@keyframes fab-piggy-gulp {
+  0%, 100% { transform: none; }
+  20% { transform: scale(1.15, 0.85); }
+  32% { transform: scale(0.92, 1.1) translateY(-2px); }
+  44% { transform: scale(1.12, 0.88); }
+  56% { transform: scale(0.95, 1.06); }
+  68% { transform: scale(1.08, 0.92); }
+  80% { transform: rotate(-10deg) scale(1.05); }
+  90% { transform: rotate(8deg); }
+}
+
+.fab-bill {
+  opacity: 0;
+  animation: fab-bill-shoot 520ms cubic-bezier(0.15, 0.7, 0.3, 1) both;
+}
+@keyframes fab-bill-shoot {
+  0% { transform: translate(-14px, -2px) rotate(0) scale(0.3); opacity: 0; }
+  12% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(1.1); opacity: 0; }
+}
+.fab-gun {
+  animation: fab-gun-recoil 460ms linear both;
+}
+@keyframes fab-gun-recoil {
+  0%, 100% { transform: none; }
+  8% { transform: translateX(5px) rotate(14deg); }
+  20% { transform: none; }
+  30% { transform: translateX(5px) rotate(14deg); }
+  42% { transform: none; }
+  52% { transform: translateX(5px) rotate(14deg); }
+  64% { transform: none; }
+}
+
+.fab-grain {
+  opacity: 0;
+  animation: fab-grain-toss 560ms linear both;
+}
+@keyframes fab-grain-toss {
+  0% { transform: translate(-8px, -10px); opacity: 0; animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1); }
+  10% { opacity: 1; }
+  45% { transform: translate(calc(var(--dx) * 0.55), var(--peak)); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4); }
+  85% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)); opacity: 0; }
+}
+.fab-sack {
+  animation: fab-sack-swing 620ms ease-in-out both;
+}
+@keyframes fab-sack-swing {
+  0%, 100% { transform: none; }
+  18% { transform: rotate(-45deg) translateX(-2px); }
+  30% { transform: rotate(-30deg); }
+  42% { transform: rotate(-48deg) translateX(-2px); }
+  54% { transform: rotate(-32deg); }
+  66% { transform: rotate(-46deg); }
+  85% { transform: rotate(6deg); }
+}

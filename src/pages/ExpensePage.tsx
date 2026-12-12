@@ -283,7 +283,7 @@ const ExpensePage = () => {
         emptyText={search ? t('noMatchingRecords') : t('noRecordsYet')}
       />
 
-      <FloatingActionButton onClick={() => handleOpenModal()} />
+      <FloatingActionButton variant="expense" onClick={() => handleOpenModal()} />
 
       <QuickExpenseDialog
         isOpen={isModalOpen}

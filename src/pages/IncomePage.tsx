@@ -323,7 +323,7 @@ const IncomePage = () => {
         emptyText={search ? t('noMatchingRecords') : t('noRecordsYet')}
       />
 
-      <FloatingActionButton onClick={() => handleOpenModal()} />
+      <FloatingActionButton variant="income" onClick={() => handleOpenModal()} />
 
       <QuickSaleDialog
         isOpen={isModalOpen}
