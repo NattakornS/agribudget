@@ -146,8 +146,6 @@ const IncomePage = () => {
 
   const handleOpenModal = (income?: Income) => {
     if (income) {
-      // Only the record owner can edit; other users' records are skipped
-      if (income.user_id && user?.id && income.user_id !== user.id) return;
       setSelectedIncome(income);
     } else {
       setSelectedIncome(null);
@@ -198,6 +196,11 @@ const IncomePage = () => {
           {income.detail && (
             <p className="text-sm text-muted-foreground mb-1">
               {income.detail}
+            </p>
+          )}
+          {income.updated_by && income.updated_by !== income.user_id && (
+            <p className="text-xs text-muted-foreground italic mb-1">
+              {t('editedBy')} {income.updated_by === user?.id ? t('you') : income.updater?.display_name || t('cropMember')}
             </p>
           )}
           {income.amount > 0 && (

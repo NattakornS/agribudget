@@ -10,6 +10,10 @@ interface LanguageContextType {
 
 const translations: Record<string, any> = {
   en: {
+    // Shared crop edits
+    editedBy: "Edited by",
+    you: "you",
+    cropMember: "a crop member",
     // Profile Page
     profile: "Profile",
     manageAccount: "Manage your account information and preferences",
@@ -304,6 +308,9 @@ const translations: Record<string, any> = {
     }
   },
   th: {
+    editedBy: "แก้ไขโดย",
+    you: "คุณ",
+    cropMember: "สมาชิกแปลง",
     otherSetting: "ตั้งค่าอื่น",
     fertilizerPlanner: {
       title: "แผนการให้ปุ๋ย",

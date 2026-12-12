@@ -123,8 +123,6 @@ const ExpensePage = () => {
 
   const handleOpenModal = (expense?: Expense) => {
     if (expense) {
-      // Only the record owner can edit; other users' records are skipped
-      if (expense.user_id && user?.id && expense.user_id !== user.id) return;
       // Deductions created from a sale are edited through that sale to keep both in sync
       if (expense.source_income_id) {
         if (window.confirm(`${t('quick.autoExpenseHint')}\n\n${t('quick.openSale')}?`)) {
@@ -183,6 +181,11 @@ const ExpensePage = () => {
         </div>
         {expense.detail && (
           <p className="text-sm text-muted-foreground">{expense.detail}</p>
+        )}
+        {expense.updated_by && expense.updated_by !== expense.user_id && (
+          <p className="text-xs text-muted-foreground italic">
+            {t('editedBy')} {expense.updated_by === user?.id ? t('you') : expense.updater?.display_name || t('cropMember')}
+          </p>
         )}
       </div>
       <div className="text-right">
