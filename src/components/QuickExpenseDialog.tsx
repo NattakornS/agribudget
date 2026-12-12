@@ -276,7 +276,7 @@ const QuickExpenseDialog = ({
 
         <DialogFooter className="flex-none flex-row gap-2">
           {editing && onDelete && (
-            <Button type="button" variant="destructive" onClick={onDelete} disabled={saving}>
+            <Button type="button" variant="destructive" className="h-12 text-base" onClick={onDelete} disabled={saving}>
               {t('quick.delete')}
             </Button>
           )}
